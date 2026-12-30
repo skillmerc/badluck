@@ -15,7 +15,8 @@ from .future import Future
 from .wire import End, Event, Held, Moment, Spot, Wire
 
 _HOME = "/case/"  # where a case's files are in the machine
-_MOST_TURNS = 8  # that are told of one pause
+_MOST_CALLS = 12  # that are told of one call stack
+_MOST_TURNS = 8  # ... and turns of one pause
 _LEAD_UP = 60  # events before the moment at which it was decided ...
 _LAST_TURNS = 3  # ... and how many turns of them are told
 
@@ -60,18 +61,24 @@ class Symbols:
         pairs = [(name, line.split(" ")[0]) for name, line in zip(said[::2], said[1::2], strict=True)]
         return [plain if name == "??" else name if line.endswith(":?") else f"{name}  {line}" for name, line in pairs]
 
-    def stack(self, spots: Iterable[Spot]) -> Iterator[str]:
-        """The lines of a call stack, up to main: what the C library does before that is of no interest.
+    def stack(self, spots: Iterable[Spot]) -> list[str]:
+        """The lines of a call stack, innermost first. The outer end of a deep one is left out."""
+        lines = [f"    {line}" for line in self._calls(spots)]
+        rest = len(lines) - _MOST_CALLS
+        return [*lines[:_MOST_CALLS], f"    ... {rest} more"] if rest > 1 else lines
+
+    def _calls(self, spots: Iterable[Spot]) -> Iterator[str]:
+        """One line for each call, up to main: what the C library does before that is of no interest.
 
         Calls one after the other in a file that has no names share a line."""
         lines = ((spot.file, line) for depth, spot in enumerate(spots) for line in self.lines(spot, returns=depth > 0))
         for (_, nameless), group in groupby(lines, key=lambda one: (one[0], one[1].startswith(f"{one[0]}+"))):
             some = [line for _, line in group]
             if nameless:
-                yield f"    {some[0]}" + (f" (and {len(some) - 1} more)" if some[1:] else "")
+                yield some[0] + (f" (and {len(some) - 1} more)" if some[1:] else "")
                 continue
             for line in some:
-                yield f"    {line}"
+                yield line
                 if line.split(" ")[0] == "main":
                     return
 

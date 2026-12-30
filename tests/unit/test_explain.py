@@ -61,11 +61,18 @@ def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
 
 def test_calls_without_names_share_a_line(tmp_path: Path) -> None:
     spots = [Spot(file, offset) for file, offset in (("libc", 1), ("libc", 2), ("mkdir", 3), ("libc", 4), ("libc", 5))]
-    assert list(Symbols(tmp_path).stack(spots)) == [
+    assert Symbols(tmp_path).stack(spots) == [
         "    libc+0x1 (and 1 more)",
         "    mkdir+0x3",
         "    libc+0x4 (and 1 more)",
     ]
+
+
+def test_of_a_deep_stack_the_outer_calls_are_left_out(tmp_path: Path) -> None:
+    calls = [Spot(f"library{depth}", depth) for depth in range(15)]
+    lines = [f"    library{depth}+{depth:#x}" for depth in range(15)]
+    assert Symbols(tmp_path).stack(calls[:13]) == lines[:13]
+    assert Symbols(tmp_path).stack(calls) == [*lines[:12], "    ... 3 more"]
 
 
 def test_a_story(tmp_path: Path) -> None:
