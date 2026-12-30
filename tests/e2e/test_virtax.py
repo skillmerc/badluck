@@ -117,9 +117,9 @@ def test_other_random_numbers_and_the_same_time() -> None:
     async def use(lab: Lab, point: virtax.Point) -> tuple[End, End]:
         return await live(lab, point, Future(1, 2)), await live(lab, point, Future(1, 3))
 
-    one, other = (end.text.splitlines() for end in with_point(CASES / "senses", use))
-    assert one[0] == other[0], "the date is the same"
-    assert one[2:5] != other[2:5], "the uuid and /dev/urandom are not"
+    (date, *one, _), (same_date, *other, _) = (end.text.splitlines()[-4:] for end in with_point(CASES / "senses", use))
+    assert date == same_date
+    assert all(a != b for a, b in zip(one, other, strict=True)), "the uuid and /dev/urandom are not the same"
 
 
 def test_a_pause_is_only_for_the_code_that_it_was_found_with() -> None:

@@ -1,13 +1,14 @@
 #!/bin/sh
-# All that a program can ask to tell one machine or one moment from another.
+# All that a program can ask to tell one machine or one moment from another. Of a long text only the end is kept, so the
+# last line is a sum of all of it.
 point
 {
-  date +%s.%N
-  cat /proc/uptime /proc/sys/kernel/random/uuid
-  head -c 32 /dev/urandom | od -An -tx1
-  echo $$ && sh -c 'echo $$'
-  ls -lid --full-time /proc/self /tmp /case/run
-  sleep 0.0123 && date +%s.%N
   cat /proc/cpuinfo /proc/uptime /proc/loadavg /proc/stat /proc/self/stat /proc/1/stat /proc/1/status
   ls -lA --full-time /dev
-} 2>&1
+  ls -lid --full-time /proc/self /tmp /case/run
+  echo $$ && sh -c 'echo $$'
+  sleep 0.0123 && date +%s.%N
+  cat /proc/sys/kernel/random/uuid
+  head -c 16 /dev/urandom | od -An -tx1
+} > all 2>&1
+cat all && sha256sum all
