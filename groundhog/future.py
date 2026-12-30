@@ -5,28 +5,31 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_PAUSE = re.compile(r"(\d+):([0-9a-f]+)\*(\d+)\+(\d+)")
+_PAUSE = re.compile(r"(\d+)\.(\d+):([0-9a-f]+)\*(\d+)\+(\d+)")
 
 
 @dataclass(frozen=True, slots=True)
 class Pause:
-    """Hold task `pid` for `micros` of the machine's time when it comes to `address` for the `arrival`-th time."""
+    """Hold task `pid` for `micros` of the machine's time when it comes to `address` for the `arrival`-th time.
+
+    A task can become another program, and then the address is another place. `execs` says which program is meant."""
 
     pid: int
+    execs: int
     address: int
     arrival: int
     micros: int
 
     def __str__(self) -> str:
-        return f"{self.pid}:{self.address:x}*{self.arrival}+{self.micros}"
+        return f"{self.pid}.{self.execs}:{self.address:x}*{self.arrival}+{self.micros}"
 
     @classmethod
     def parse(cls, text: str) -> Pause:
         match = _PAUSE.fullmatch(text)
         if not match:
             raise ValueError(f"not a pause: {text!r}")
-        pid, address, arrival, micros = match.groups()
-        return cls(int(pid), int(address, 16), int(arrival), int(micros))
+        pid, execs, address, arrival, micros = match.groups()
+        return cls(int(pid), int(execs), int(address, 16), int(arrival), int(micros))
 
 
 @dataclass(frozen=True, slots=True)

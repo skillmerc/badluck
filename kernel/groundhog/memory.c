@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * One number for all of the machine's memory. Two things are left out: our own
- * state (a log is no part of the machine), and the accessed and dirty bits of
- * page tables, which the processor may set ahead of time as it likes.
+ * One number for all of the machine's memory. Three things are left out: our
+ * own state (a log is no part of the machine), what the last trap left on the
+ * stack that traps begin on, and the accessed and dirty bits of page tables,
+ * which the processor may set ahead of time as it likes.
  */
 #include <linux/memblock.h>
 #include <linux/mm.h>
 #include <linux/page-flags.h>
+#include <asm/cpu_entry_area.h>
 #include "internal.h"
 
 #define SET_BY_PROCESSOR (_PAGE_ACCESSED | _PAGE_DIRTY)
@@ -43,9 +45,34 @@ u64 gh_hash_memory(void)
 {
 	u64 pfn, hash = 0;
 
+	memset((void *)__this_cpu_ist_bottom_va(DB), 0, EXCEPTION_STKSZ);
 	for (pfn = 0; pfn < max_pfn; pfn++)
 		if (counts(pfn))
 			hash = gh_mix(hash, hash_page(pfn));
+	return hash;
+}
+
+/* One number for all the memory that the running task can write. */
+u64 gh_hash_writable(void)
+{
+	struct vm_area_struct *vma;
+	u64 hash = 0;
+	VMA_ITERATOR(vmi, current->mm, 0);
+
+	for_each_vma(vmi, vma) {
+		unsigned long address = vma->vm_start;
+
+		while ((vma->vm_flags & VM_WRITE) && address < vma->vm_end) {
+			pgd_t *pgd = pgd_offset(current->mm, address);
+			unsigned int level;
+			pte_t *pte = lookup_address_in_pgd(pgd, address, &level);
+
+			if (pte && level == PG_LEVEL_4K && pte_present(*pte) &&
+			    pfn_valid(pte_pfn(*pte)))
+				hash = gh_mix(hash, hash_page(pte_pfn(*pte)));
+			address = (address | ~page_level_mask(level)) + 1;
+		}
+	}
 	return hash;
 }
 

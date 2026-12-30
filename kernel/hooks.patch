@@ -13,6 +13,23 @@
  
  extern u32 elf_hwcap2;
  
+--- a/arch/x86/include/asm/irq_work.h
++++ b/arch/x86/include/asm/irq_work.h
+@@ -2,12 +2,13 @@
+ #ifndef _ASM_IRQ_WORK_H
+ #define _ASM_IRQ_WORK_H
+ 
++#include <linux/groundhog.h>
+ #include <asm/cpufeature.h>
+ 
+ #ifdef CONFIG_X86_LOCAL_APIC
+ static inline bool arch_irq_work_has_interrupt(void)
+ {
+-	return boot_cpu_has(X86_FEATURE_APIC);
++	return boot_cpu_has(X86_FEATURE_APIC) && !(IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed);
+ }
+ #else
+ static inline bool arch_irq_work_has_interrupt(void)
 --- a/arch/x86/include/asm/tlbflush.h
 +++ b/arch/x86/include/asm/tlbflush.h
 @@ -379,6 +379,10 @@

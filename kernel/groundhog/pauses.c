@@ -2,8 +2,8 @@
 /*
  * Pauses: a task loses the processor, as it does on a busy machine.
  *
- * A pause names a task, an address in its program, how often the task has to
- * arrive there first, and how long it is held.
+ * A pause names a task and which of its programs, an address in that program,
+ * how often the task has to arrive there first, and how long it is held.
  *
  * A run in a fixed order with a few delays put in is what Emmi, Qadeer and
  * Rakamaric call "Delay-Bounded Scheduling" (POPL 2011). They found that few
@@ -21,6 +21,7 @@
 #include <linux/io.h>
 #include <linux/mm.h>
 #include <linux/ptrace.h>
+#include <linux/sched/task_stack.h>
 #include <linux/uaccess.h>
 #include <asm/pgtable.h>
 #include <asm/sync_core.h>
@@ -44,27 +45,44 @@ static void set_trap(unsigned long ip)
 	gh.ntraps++;
 }
 
+static bool is_for_me(const struct gh_pause *pause)
+{
+	return pause->pid == current->pid && pause->execs == current->self_exec_id;
+}
+
 /* The very last step before user space. */
 void gh_arm(void)
 {
 	struct gh_task *me = &current->gh;
 	int i;
 
-	if (me->steps) {
-		if (me->wait_at)
-			set_trap(me->wait_at);
-	} else {
+	if (me->steps && me->wait_at) {
+		set_trap(me->wait_at);
+	} else if (me->steps || gh.followed == current) {
+		current_pt_regs()->flags |= X86_EFLAGS_TF;
+		gh.stepping = true;
+	}
+	if (!me->steps) {
 		for (i = 0; i < gh.npauses; i++)
-			if (gh.pauses[i].togo && gh.pauses[i].pid == current->pid)
+			if (gh.pauses[i].togo && is_for_me(&gh.pauses[i]))
 				set_trap(gh.pauses[i].ip);
+		if (me->circle && me->circle_execs == current->self_exec_id)
+			set_trap(me->circle);
 	}
 	if (gh.ntraps)
 		sync_core();
+	gh_mask(GH_ONLY_OURS);
 }
 
 /* The very first step in the kernel. */
 void gh_disarm(void)
 {
+	gh_mask(GH_NONE);
+	gh.stepped = gh.stepping;
+	if (gh.stepping) {
+		current_pt_regs()->flags &= ~X86_EFLAGS_TF;
+		gh.stepping = false;
+	}
 	while (gh.ntraps) {
 		struct gh_trap *trap = &gh.traps[--gh.ntraps];
 
@@ -97,6 +115,24 @@ static unsigned long after_string(struct pt_regs *regs)
 	return 0;
 }
 
+/*
+ * A task has come to an address. Does it count as an arrival? A program that
+ * waits comes by again and again, and how often is up to the real world. So
+ * it does not count if it was there with the same registers since the last
+ * event.
+ */
+bool gh_arrives(struct gh_arrivals *last, const struct pt_regs *regs)
+{
+	u64 state = gh_mix(gh_registers(regs), gh.logged);
+	int i;
+
+	for (i = 0; i < GH_STATES; i++)
+		if (last->states[i] == state)
+			return false;
+	last->states[last->next++ % GH_STATES] = state;
+	return true;
+}
+
 /* Let the running task do the one instruction that it is at, and come back. */
 void gh_step(struct pt_regs *regs)
 {
@@ -106,18 +142,12 @@ void gh_step(struct pt_regs *regs)
 		return;
 	me->steps = true;
 	me->wait_at = after_string(regs);
-	if (!me->wait_at)
-		regs->flags |= X86_EFLAGS_TF;
 }
 
-static void step_done(struct pt_regs *regs)
+static void step_done(void)
 {
-	struct gh_task *me = &current->gh;
-
-	me->steps = false;
-	me->wait_at = 0;
-	me->quiet = true;
-	regs->flags &= ~X86_EFLAGS_TF;
+	current->gh.steps = false;
+	current->gh.wait_at = 0;
 	gh_close_again();
 }
 
@@ -161,6 +191,8 @@ bool gh_is_paused(const struct task_struct *p)
 {
 	int i;
 
+	if (p->gh.waits)
+		return true;
 	for (i = 0; i < gh.npauses; i++)
 		if (gh.pauses[i].pid == p->pid && gh.pauses[i].over > gh.now)
 			return true;
@@ -195,38 +227,51 @@ static void begin_pause(struct gh_pause *pause, struct pt_regs *regs)
 /* The processor stopped after a single instruction. True: as we had asked. */
 bool gh_stepped(struct pt_regs *regs)
 {
-	if (!current->gh.steps || !(regs->flags & X86_EFLAGS_TF))
+	if (!gh.stepped)
 		return false;
-	step_done(regs);
+	if (current->gh.steps)
+		step_done();
+	if (gh.followed == current)
+		gh_follow(regs);
+	current->gh.quiet = true;
 	return true;
 }
 
 /* INT3 in user space. True: it was one of ours, and is gone again by now. */
 bool gh_trapped(struct pt_regs *regs)
 {
+	struct gh_task *me = &current->gh;
 	unsigned long ip = regs->ip - 1;
 	bool ours = false, again = false;
 	int i;
 
-	if (current->gh.steps && current->gh.wait_at == ip) {
-		step_done(regs);
+	if (me->steps && me->wait_at == ip) {
+		step_done();
 		ours = true;
+	}
+	regs->ip = ip;
+	if (me->circle == ip) {
+		gh_came_round(regs);
+		ours = true;
+		again = true;
 	}
 	for (i = 0; i < gh.npauses; i++) {
 		struct gh_pause *pause = &gh.pauses[i];
 
-		if (!pause->togo || pause->pid != current->pid || pause->ip != ip)
+		if (!pause->togo || !is_for_me(pause) || pause->ip != ip)
 			continue;
 		ours = true;
-		if (--pause->togo)
+		pause->togo -= gh_arrives(&pause->last, regs);
+		if (pause->togo)
 			again = true;
 		else
 			begin_pause(pause, regs);
 	}
-	if (!ours)
+	if (!ours) {
+		regs->ip++;
 		return false;
-	regs->ip = ip;
-	current->gh.quiet = true;
+	}
+	me->quiet = true;
 	if (again)
 		gh_step(regs);
 	return true;

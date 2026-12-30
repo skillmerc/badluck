@@ -1,0 +1,4 @@
+#!/bin/sh
+# spin.c, built by the test.
+point
+./spin

@@ -39,14 +39,15 @@ class Terrain:
 
     @classmethod
     def of(cls, lessons: Iterable[tuple[End, list[Place]]]) -> Terrain:
-        known: dict[tuple[int, int], Place] = {}
+        known: dict[tuple[int, int, int], Place] = {}
         nanos = 0
         for end, places in lessons:
             nanos = max(nanos, end.nanos)
             for place in places:
                 if place.contested and place.call not in PRIVATE:
-                    before = known.get((place.pid, place.address), place)
-                    known[place.pid, place.address] = replace(before, seen=max(before.seen, place.seen))
+                    key = (place.pid, place.execs, place.address)
+                    before = known.get(key, place)
+                    known[key] = replace(before, seen=max(before.seen, place.seen))
         return cls(tuple(known[key] for key in sorted(known)), nanos)
 
 
@@ -70,7 +71,7 @@ def plan(number: int, terrain: Terrain) -> Future:
         place = terrain.places[int(draw() * len(terrain.places))]
         arrival = 1 + int(draw() * place.seen)
         micros = terrain.nanos / 1000 / _LONGEST * _SPREAD ** -draw()
-        pauses.append(Pause(place.pid, place.address, arrival, max(1, int(micros))))
+        pauses.append(Pause(place.pid, place.execs, place.address, arrival, max(1, int(micros))))
     return Future(number, number, tuple(pauses))
 
 

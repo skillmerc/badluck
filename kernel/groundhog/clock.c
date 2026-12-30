@@ -110,6 +110,8 @@ void gh_idle(void)
 	u64 next = gh.until + 1;
 	int d = first_disk();
 
+	if (gh_look_again())
+		return;
 	if (gh.timer)
 		next = min(next, gh.timer);
 	if (d >= 0)

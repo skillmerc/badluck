@@ -53,7 +53,7 @@ def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
 
 
 def test_a_story(tmp_path: Path) -> None:
-    future = Future(1, 1, (Pause(107, 0x40, 2, 2000), Pause(9, 0x50, 1, 10)))
+    future = Future(1, 1, (Pause(107, 3, 0x40, 2, 2000), Pause(9, 1, 0x50, 1, 10)))
     held = [Held(3, 1_000_000, "copy", (Spot("/bin/copy", 0x40),)), Held(0, 0, "", ())]
     events = [
         Event(1, 900_000, "enter", 107, 0, 0x40, "copy"),
@@ -68,5 +68,5 @@ def test_a_story(tmp_path: Path) -> None:
         "    /bin/copy+0x40",
         "1.100 ms  sell (task 106): fcntl x 2, pwrite64",
         "3.000 ms  copy (task 107) goes on",
-        "The pause 9:50*1+10 never began: the task did not come there so often.",
+        "The pause 9.1:50*1+10 never began: the task did not come there so often.",
     ]

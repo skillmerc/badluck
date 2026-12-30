@@ -25,6 +25,7 @@ from groundhog.wire import End, Silent, Wire
 T = TypeVar("T")
 
 HERE = Path(__file__).parent
+CASES = HERE / "cases"
 KERNEL = Path(os.environ.get("GROUNDHOG_KERNEL", "missing"))
 COUNTER = HERE.parent.parent / "examples" / "counter"
 
@@ -41,9 +42,9 @@ async def at_point(directory: Path) -> AsyncIterator[tuple[Lab, virtax.Point]]:
             await lab.clean()
 
 
-def with_point(name: str, use: Callable[[Lab, virtax.Point], Awaitable[T]]) -> T:
+def with_point(case: Path, use: Callable[[Lab, virtax.Point], Awaitable[T]]) -> T:
     async def run() -> T:
-        async with at_point(HERE / "cases" / name) as (lab, point):
+        async with at_point(case) as (lab, point):
             return await use(lab, point)
 
     return asyncio.run(run())
@@ -67,7 +68,7 @@ def test_clones_with_the_same_future_are_the_same_to_the_last_bit_of_memory() ->
     async def use(lab: Lab, point: virtax.Point) -> list[End]:
         return [end async for end in at_a_time(5, (live(lab, point, Future(1, 2)) for _ in range(40)))]
 
-    ends = with_point("senses", use)
+    ends = with_point(CASES / "senses", use)
     assert len(ends) == 40
     assert len(set(ends)) == 1
     assert ends[0].good
@@ -79,16 +80,46 @@ def test_a_future_does_not_depend_on_the_boot() -> None:
         end = await live(lab, point, Future(1, 2))
         return f"{end.trace} {end.text}"
 
-    assert with_point("senses", use) == with_point("senses", use)
+    assert with_point(CASES / "senses", use) == with_point(CASES / "senses", use)
 
 
 def test_other_random_numbers_and_the_same_time() -> None:
     async def use(lab: Lab, point: virtax.Point) -> tuple[End, End]:
         return await live(lab, point, Future(1, 2)), await live(lab, point, Future(1, 3))
 
-    one, other = (end.text.splitlines() for end in with_point("senses", use))
+    one, other = (end.text.splitlines() for end in with_point(CASES / "senses", use))
     assert one[0] == other[0], "the date is the same"
     assert one[2:5] != other[2:5], "the uuid and /dev/urandom are not"
+
+
+def test_programs_that_wait_in_a_loop() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> tuple[list[End], list[str]]:
+        ends = [end async for end in at_a_time(5, (live(lab, point, Future(4, 4)) for _ in range(20)))]
+        async with lab.clone(point) as wire:
+            await wire.run(Future(4, 4))
+            return ends, [event.kind for event in await wire.events()]
+
+    spin = CASES / "spin" / "spin"
+    subprocess.run(["gcc", "-O2", "-static", "-o", spin, f"{spin}.c"], check=True)
+    ends, kinds = with_point(CASES / "spin", use)
+    assert ends[0].text.splitlines() == ["counted down to 0", "the alarm rang", "1000 turns each"]
+    assert len(set(ends)) == 1
+    assert kinds.count("wait") == 3, "once for the alarm and once for each of the two, and never while it counts"
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in (HERE / "images").iterdir()))
+def test_images(name: str) -> None:
+    """Software as its makers publish it: two futures, ten clones for each."""
+
+    async def use(lab: Lab, point: virtax.Point) -> list[End]:
+        futures = [Future(seed, seed) for seed in (1, 2) for _ in range(10)]
+        return [end async for end in at_a_time(4, (live(lab, point, future) for future in futures))]
+
+    ends = Counter(with_point(HERE / "images" / name, use))
+    for end in ends:
+        print(f"{ends[end]} clones: {end.events} events in {end.nanos / 1e6:.3f} ms, memory {end.memory}\n{end.text}")
+    assert all(end.good for end in ends)
+    assert sorted(ends.values()) == [10, 10]
 
 
 @pytest.mark.parametrize(
@@ -104,7 +135,7 @@ def test_bad_ends(name: str, why: str, status: int, says: str) -> None:
     async def use(lab: Lab, point: virtax.Point) -> list[End]:
         return [end async for end in at_a_time(3, (live(lab, point, Future(4, 4)) for _ in range(6)))]
 
-    ends = with_point(name, use)
+    ends = with_point(CASES / name, use)
     assert {(end.why, end.status) for end in ends} == {(why, status)}
     assert says in ends[0].text
     assert len({end.trace for end in ends}) == 1
@@ -115,7 +146,7 @@ def test_a_case_that_never_calls_point() -> None:
         raise AssertionError("there is a point")
 
     with pytest.raises(Silent, match="ended before it called point"):
-        with_point("never-at-point", use)
+        with_point(CASES / "never-at-point", use)
 
 
 async def kill_a_clone() -> None:
@@ -134,7 +165,7 @@ def test_another_clone_takes_the_place_of_one_that_is_lost() -> None:
 
         return await live(lab, point, Future(1, 2)), await lab.with_clone(point, lost_once), lab.lost
 
-    before, after, lost = with_point("senses", use)
+    before, after, lost = with_point(CASES / "senses", use)
     assert before == after
     assert lost == 1
 
@@ -151,7 +182,7 @@ def test_hunt_finds_shrinks_replays_and_explains(capsys: pytest.CaptureFixture[s
 
 
 def test_nothing_is_left_even_after_a_kill() -> None:
-    command = [sys.executable, "-m", "groundhog", "hunt", str(HERE / "cases" / "senses"), "--kernel", str(KERNEL)]
+    command = [sys.executable, "-m", "groundhog", "hunt", str(CASES / "senses"), "--kernel", str(KERNEL)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as hunt:
         assert hunt.stdout
         while "futures in" not in hunt.stdout.readline():

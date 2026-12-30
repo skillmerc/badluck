@@ -56,13 +56,13 @@ def test_a_run_is_read_to_its_end(size: int) -> None:
 
 def test_places() -> None:
     answer = (
-        b"@gh place 107 4b1b5c -1 18 11 b1b5c /groundhog/sqlite3 sqlite3\n"
-        b"@gh place 9 40 3 1 0 40 ? my prog\n@gh places end\n"
+        b"@gh place 107.3 4b1b5c -1 18 11 b1b5c /groundhog/sqlite3 sqlite3\n"
+        b"@gh place 9.1 40 3 1 0 40 ? my prog\n@gh places end\n"
     )
     places, _ = ask(answer, lambda wire: wire.places())
     assert places == [
-        Place(107, 0x4B1B5C, -1, 18, 11, Spot("/groundhog/sqlite3", 0xB1B5C), "sqlite3"),
-        Place(9, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog"),
+        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/groundhog/sqlite3", 0xB1B5C), "sqlite3"),
+        Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog"),
     ]
 
 

@@ -22,14 +22,14 @@
 
 struct gh_place gh_places[GH_PLACES] __aligned(PAGE_SIZE);
 
-static struct gh_place *find_place(u32 pid, u64 ip)
+static struct gh_place *find_place(u32 pid, u32 execs, u64 ip)
 {
 	u32 i, first = hash_64(ip ^ ((u64)pid << 48), ilog2(GH_PLACES));
 
 	for (i = 0; i < GH_PLACES; i++) {
 		struct gh_place *place = &gh_places[(first + i) % GH_PLACES];
 
-		if (!place->seen || (place->pid == pid && place->ip == ip))
+		if (!place->seen || (place->pid == pid && place->execs == execs && place->ip == ip))
 			return place;
 	}
 	return NULL;
@@ -38,13 +38,14 @@ static struct gh_place *find_place(u32 pid, u64 ip)
 /* The running task arrived at a place: a system call @nr, or -1 for memory. */
 void gh_count_place(struct pt_regs *regs, int nr)
 {
-	struct gh_place *place = find_place(current->pid, regs->ip);
+	struct gh_place *place = find_place(current->pid, current->self_exec_id, regs->ip);
 
-	if (!place)
+	if (!place || !gh_arrives(&place->last, regs))
 		return;
 	if (!place->seen++) {
 		place->ip = regs->ip;
 		place->pid = current->pid;
+		place->execs = current->self_exec_id;
 		place->nr = nr;
 		strscpy(place->comm, current->comm, sizeof(place->comm));
 		gh_find_spot(&place->spot, regs->ip);
@@ -61,8 +62,8 @@ void gh_print_places(void)
 		struct gh_place *place = &gh_places[i];
 
 		if (place->seen)
-			gh_print("@gh place %u %llx %d %u %u %llx %s %s\n", place->pid, place->ip,
-				 place->nr, place->seen, place->contested,
+			gh_print("@gh place %u.%u %llx %d %u %u %llx %s %s\n", place->pid, place->execs,
+				 place->ip, place->nr, place->seen, place->contested,
 				 place->spot.offset, place->spot.file, place->comm);
 	}
 	gh_print("@gh places end\n");

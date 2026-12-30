@@ -36,7 +36,6 @@ int gh_sealed __read_mostly;
 struct gh_state gh;
 struct gh_entry gh_log[GH_LOG] __aligned(PAGE_SIZE);
 
-#define TPR_NOTHING	15UL	/* a task priority that no interrupt is above */
 
 /* where every boot begins, later than any boot takes to get there */
 #define FIRST_MOMENT	(1000ULL * NSEC_PER_SEC)
@@ -47,7 +46,8 @@ struct gh_entry gh_log[GH_LOG] __aligned(PAGE_SIZE);
 /* What the processor itself has to know. A clone may have lost it. */
 static void hold_processor(void)
 {
-	asm volatile("mov %0, %%cr8" : : "r" (TPR_NOTHING));
+	gh_mask(GH_NONE);
+	gh_begin_to_look();
 	cr4_set_bits_irqsoff(X86_CR4_TSD);
 	wrmsrq_safe(MSR_MISC_FEATURES_ENABLES, MSR_MISC_FEATURES_ENABLES_CPUID_FAULT);
 }
@@ -77,11 +77,15 @@ static void set_defaults(void)
 	gh.last_pid = 0;
 	gh.streak = 0;
 	gh.logged = 0;
+	gh.followed = NULL;
+	gh.anybody_waits = false;
+	gh.moved = false;
+	gh.looked = 0;
 	gh.hash_memory = false;
 	gh.learn = false;
 }
 
-/* pauses=<pid>:<address>*<arrivals>+<microseconds>,... */
+/* pauses=<pid>.<execs>:<address>*<arrivals>+<microseconds>,... */
 static int read_pauses(char *text)
 {
 	char *one;
@@ -95,7 +99,8 @@ static int read_pauses(char *text)
 		if (gh.npauses == GH_PAUSES)
 			return -EINVAL;
 		memset(pause, 0, sizeof(*pause));
-		if (sscanf(one, "%u:%llx*%u+%llu", &pause->pid, &pause->ip, &pause->togo, &length) != 4 ||
+		if (sscanf(one, "%u.%u:%llx*%u+%llu", &pause->pid, &pause->execs, &pause->ip,
+			   &pause->togo, &length) != 5 ||
 		    !pause->togo || pause->ip >= TASK_SIZE_MAX)
 			return -EINVAL;
 		pause->length = length * NSEC_PER_USEC;
@@ -147,7 +152,7 @@ static int read_run(char *text, u64 *rand)
 
 static void print_log(char *text)
 {
-	static const char * const kinds[] = { "enter", "exit", "idle", "pause" };
+	static const char * const kinds[] = { "enter", "exit", "idle", "pause", "wait" };
 	u64 first = 0, count = 0, i;
 
 	if (sscanf(text, "%llu %llu", &first, &count) != 2)

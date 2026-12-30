@@ -66,6 +66,7 @@ class Place:
     """An address at which a task can affect others. `call` is the system call, -1 for shared memory."""
 
     pid: int
+    execs: int
     address: int
     call: int
     seen: int
@@ -125,9 +126,11 @@ class Wire:
         """After a run with learn: where tasks met."""
         found = []
         for words in await self._list("places", "place", 8):
-            pid, address, call, seen, contested, offset, file, program = words
+            task, address, call, seen, contested, offset, file, program = words
+            pid, _, execs = task.partition(".")
             spot = Spot(file, int(offset, 16))
-            found.append(Place(int(pid), int(address, 16), int(call), int(seen), int(contested), spot, program))
+            numbers = (int(pid), int(execs), int(address, 16), int(call), int(seen), int(contested))
+            found.append(Place(*numbers, spot, program))
         return found
 
     async def events(self, first: int = 0, until: int | None = None) -> list[Event]:
