@@ -34,6 +34,9 @@ jobs:
       - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: pytest tests/e2e -v --durations 0 -k "not images"
+      - name: What virtax has to say
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -v 'frozen layer' | tail -n 200
 
   images:
     name: images, machine ${{ matrix.machine }}
@@ -51,6 +54,9 @@ jobs:
         with: { virtax: true }
       - run: mkdir seen && grep -m 1 'model name' /proc/cpuinfo | tee seen/processor
       - run: pytest tests/e2e -v --durations 0 -k images -rP
+      - name: What virtax has to say
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -v 'frozen layer' | tail -n 200
       - uses: actions/upload-artifact@v4
         with:
           name: seen-${{ matrix.machine }}

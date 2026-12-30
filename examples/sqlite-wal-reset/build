@@ -9,6 +9,6 @@ if [ ! -d "/tmp/$name" ]; then
   curl -fsSL -o "/tmp/$name.zip" "https://sqlite.org/2026/$name.zip"
   unzip -q -d /tmp "/tmp/$name.zip"
 fi
-gcc -O2 -g -fno-omit-frame-pointer -march=x86-64 -static -w -o sqlite3 \
+gcc -O2 -g -fno-omit-frame-pointer -march=x86-64 -static -w -ffile-prefix-map="$PWD=." -o sqlite3 \
   "/tmp/$name/shell.c" "/tmp/$name/sqlite3.c" -lm -lpthread -ldl
 ./sqlite3 --version

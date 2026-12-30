@@ -11,8 +11,11 @@ from pathlib import Path
 
 import virtax
 
-# busybox 1.37, by its digest: a future is only the same as long as every file in the machine is
-DEFAULT_IMAGE = "mirror.gcr.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+# busybox 1.37, by its digest: a future is only the same as long as every file in the machine is. From Amazon, because
+# that registry keeps old images.
+DEFAULT_IMAGE = (
+    "public.ecr.aws/docker/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+)
 
 
 @dataclass(frozen=True, slots=True)

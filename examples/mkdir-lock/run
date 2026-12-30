@@ -1,0 +1,10 @@
+#!/bin/sh
+# A lock as many shell scripts have it: mkdir makes a directory only once, so
+# whoever makes it may go in.
+enter() { mkdir lock && echo in >> visitors; }
+
+point
+enter &
+enter &
+wait
+[ "$(cat visitors)" = in ]

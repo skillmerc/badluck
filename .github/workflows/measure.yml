@@ -17,12 +17,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # of each program the last release with the bug, and the first without it
+        # of each program the last release with the bug, and the first without it. Ubuntu 26.04 has two of the other
+        # programs, by uutils with the bug and by GNU without
         include:
           - { example: sqlite-wal-reset, version: 3.51.2, bug: true }
           - { example: sqlite-wal-reset, version: 3.51.3, bug: false }
           - { example: glibc-lost-wakeup, version: "2.40", bug: true }
           - { example: glibc-lost-wakeup, version: "2.41", bug: false }
+          - { example: mkdir-lock, version: uutils, bug: true }
+          - { example: mkdir-lock, version: GNU, bug: false }
+          - { example: parallel-install, version: uutils, bug: true }
+          - { example: parallel-install, version: GNU, bug: false }
     env:
       CASE: examples/${{ matrix.example }}
     steps:
@@ -30,7 +35,10 @@ jobs:
       - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
-      - run: $CASE/build ${{ matrix.version }}
+      - if: hashFiles(format('examples/{0}/build', matrix.example)) != ''
+        run: $CASE/build ${{ matrix.version }}
+      - if: matrix.version == 'GNU'
+        run: sed -i -E 's/\b(mkdir|install) /gnu\1 /' "$CASE/run" && cat "$CASE/run"
       - run: badluck hunt "$CASE" --minutes 30 --all | tee found || [ "${PIPESTATUS[0]}" = 1 ]
       - run: grep '^[0-9]* futures in' found | sed 's/^/${{ matrix.example }} ${{ matrix.version }}, /' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Each failure is there again, in every one of 100 clones
@@ -44,6 +52,8 @@ jobs:
       - name: Nothing is found where nothing is
         if: ${{ !matrix.bug }}
         run: grep ', 0 failed\.$' found
+      - name: What virtax says about clones that it lost
+        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -i 'vmm' | grep -v 'frozen layer' | tail -n 50 || true
 
   plain-loop:
     name: in a loop, ${{ matrix.example }}, machine ${{ matrix.machine }}
@@ -53,10 +63,14 @@ jobs:
       matrix:
         example: [sqlite-wal-reset, glibc-lost-wakeup]
         machine: [1, 2, 3, 4]
+        include:
+          - { example: mkdir-lock, machine: 1 }
+          - { example: parallel-install, machine: 1 }
     steps:
       - uses: actions/checkout@v5
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
-      - run: examples/${{ matrix.example }}/build
+      - if: hashFiles(format('examples/{0}/build', matrix.example)) != ''
+        run: examples/${{ matrix.example }}/build
       - run: bench/plain-loop.sh examples/${{ matrix.example }} 1800 24 | tee -a "$GITHUB_STEP_SUMMARY"
 
   timings:

@@ -46,7 +46,9 @@ async def at_point(directory: Path) -> AsyncIterator[tuple[Lab, virtax.Point]]:
 def with_point(case: Path, use: Callable[[Lab, virtax.Point], Awaitable[T]]) -> T:
     async def run() -> T:
         async with at_point(case) as (lab, point):
-            return await use(lab, point)
+            result = await use(lab, point)
+            print("lost on the way:", dict(lab.lost))
+            return result
 
     return asyncio.run(run())
 

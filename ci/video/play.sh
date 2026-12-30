@@ -22,11 +22,11 @@ case $1 in
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
     ;;
-  install)
-    say "Two jobs of a parallel make, on Ubuntu 26.04 as it is delivered. Nothing here is ours."
-    run "tail -n 5 examples/parallel-install/run"
-    run "badluck hunt examples/parallel-install"
-    say "install -D saw that a directory is missing, and fails because the other one has made it by now."
+  mkdir)
+    say "A lock as many shell scripts have it, on Ubuntu 26.04 as it is delivered. Only one may go in."
+    run "cat examples/mkdir-lock/run"
+    run "badluck hunt examples/mkdir-lock"
+    say "The kernel said to the second mkdir that the directory is there. mkdir says that all went well."
     ;;
   glibc)
     say "Another one: four threads, two condition variables, by the book. It cannot hang."

@@ -32,7 +32,7 @@ terminal() { # name
 still title 4 "$here/title.svg"
 terminal sqlite
 still figure 14 "$here/../../docs/futures.svg"
-terminal install
+terminal mkdir
 terminal glibc
 still end 5 "$here/end.svg"
 ffmpeg -v error -y -f concat -i list -c copy -movflags +faststart "$out"

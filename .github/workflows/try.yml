@@ -1,5 +1,5 @@
 # Try badluck without a server: fork this repository, open "Actions", choose "try it" and press "Run workflow".
-# It installs a virtax on GitHub's own machine, does what the README says word for word, and hunts for the README's two
+# It installs a virtax on GitHub's own machine, does what the README says word for word, and hunts for the README's four
 # bugs from nothing. What it found is on the summary page of the run.
 name: try it
 on:
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        example: [sqlite-wal-reset, glibc-lost-wakeup]
+        example: [sqlite-wal-reset, glibc-lost-wakeup, mkdir-lock, parallel-install]
     steps:
       - uses: actions/checkout@v5
       - name: Install a one-server virtax on this machine
@@ -45,5 +45,5 @@ jobs:
       - name: Hunt
         run: |
           python3 -m venv ~/venv && ~/venv/bin/pip install -q .
-          examples/${{ matrix.example }}/get
+          [ ! -e examples/${{ matrix.example }}/get ] || examples/${{ matrix.example }}/get
           ci/show.sh ~/venv/bin/badluck hunt examples/${{ matrix.example }} --minutes "$MINUTES" || [ $? = 1 ]

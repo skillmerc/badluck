@@ -72,7 +72,7 @@ class Found:
 def plan(number: int, terrain: Terrain) -> Future:
     """Future `number` of a case."""
     draw = random.Random(number).random  # of all of Random, only this is promised never to change
-    turns = 1 << int(draw() * 4) if number % _TAKE_TURNS == _TAKE_TURNS - 1 else 0
+    turns = 2 << int(draw() * 4) if number % _TAKE_TURNS == _TAKE_TURNS - 1 else 0
     if number < _LESSONS or not terrain.places:
         return Future(number, number, turns=turns)
     kinds = terrain.kinds
