@@ -59,20 +59,22 @@ jobs:
         run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -i 'vmm' | grep -v 'frozen layer' | tail -n 50 || true
 
   boots:
-    name: new machines, ${{ matrix.example }}
+    name: new machines, ${{ matrix.example }}, on machine ${{ matrix.machine }}
     needs: kernel
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
+        example: [sqlite-wal-reset, postgres-serializable, mkdir-lock]
+        machine: [1, 2]
         include: # the futures that the README tells of
           - example: sqlite-wal-reset
-            future: "seed=801 rand=801 pauses=114.3:4b1b5c~110f*5+817"
+            future: "seed=1004 rand=1004 pauses=111.3:4b1b5c~110f*8+2631"
           - example: postgres-serializable
-            future: "seed=351 rand=351 pauses=142.4:555555a557ed~be1b*1+57"
+            future: "seed=409 rand=409 pauses=141.5:555555a557e9~aa8f*1+66"
           - example: mkdir-lock
-            future: "seed=547 rand=547 turns=2 pauses=110.3:7ffff7c20e66~2385*1+128,111.3:7ffff7fe96c5~2385*6+104,111.3:7ffff7b9d330~413f*1+63"
+            future: "seed=244 rand=244 pauses=108.3:7ffff7c20d37~2385*2+120,107.3:7ffff7b9d330~413f*1+56"
     env:
       CASE: examples/${{ matrix.example }}
     steps:
