@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 name=pool-${1:-2.40}
-curl -fsSL -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-4/$name"
+curl -fsSL --retry 5 -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-5/$name"
 grep " $name\$" pool.sha256 | sha256sum -c -
 chmod +x "$name"
 mv "$name" pool

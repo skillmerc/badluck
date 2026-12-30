@@ -3,5 +3,5 @@
 set -euo pipefail
 version=6.18.71
 sum=d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536
-curl -fsSL -o "$1/linux-$version.tar.xz" "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$version.tar.xz"
+curl -fsSL --retry 5 -o "$1/linux-$version.tar.xz" "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$version.tar.xz"
 echo "$sum  $1/linux-$version.tar.xz" | sha256sum -c -

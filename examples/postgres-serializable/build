@@ -6,7 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 version=${1:-18.4}
 name=postgresql-$version
-[ -f "/tmp/$name.tar.bz2" ] || curl -fsSL -o "/tmp/$name.tar.bz2" "https://ftp.postgresql.org/pub/source/v$version/$name.tar.bz2"
+[ -f "/tmp/$name.tar.bz2" ] ||
+  curl -fsSL --retry 5 -o "/tmp/$name.tar.bz2" "https://ftp.postgresql.org/pub/source/v$version/$name.tar.bz2"
 rm -rf "/tmp/$name" && tar -xjf "/tmp/$name.tar.bz2" -C /tmp
 cd "/tmp/$name"
 # "-g" and the frame pointer are for "explain".

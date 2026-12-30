@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 name=postgres-${1:-18.4}.tar.gz
-curl -fsSL -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-4/$name"
+curl -fsSL --retry 5 -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-5/$name"
 grep " $name\$" postgres.sha256 | sha256sum -c -
 rm -rf postgres && tar -xzf "$name" && rm "$name"

@@ -4,13 +4,17 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 name=glibc-${1:-2.40}
-[ -f "/tmp/$name.tar.xz" ] || curl -fsSL -o "/tmp/$name.tar.xz" "https://ftp.gnu.org/gnu/glibc/$name.tar.xz"
+fetch() { curl -fsSL --connect-timeout 20 --retry 3 -o "/tmp/$name.part" "$1/gnu/glibc/$name.tar.xz"; }
+if [ ! -f "/tmp/$name.tar.xz" ]; then
+  fetch https://ftp.gnu.org || fetch https://ftpmirror.gnu.org
+  mv "/tmp/$name.part" "/tmp/$name.tar.xz"
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tar -xJf "/tmp/$name.tar.xz" -C "$work"
 mkdir "$work/build" && cd "$work/build"
-# Ubuntu's gcc turns _FORTIFY_SOURCE on, and glibc cannot be built with it. "-g" and the frame pointer are for "explain".
-# The names of our directories stay out, so every build gives the same file.
+# Ubuntu's gcc turns _FORTIFY_SOURCE on, and glibc cannot be built with it. The names of our directories stay out, so
+# every build gives the same file. "-g" and the frame pointer are for "explain".
 gcc="gcc -ffile-prefix-map=$work=. -ffile-prefix-map=$here=."
 { "../$name/configure" --prefix=/usr --disable-werror --disable-nscd CC="$gcc -U_FORTIFY_SOURCE" \
   CFLAGS="-O2 -g -fno-omit-frame-pointer" && make -s -j"$(nproc)"; } > log 2>&1 || { tail -n 30 log; exit 1; }
