@@ -1,0 +1,15 @@
+#!/bin/sh
+# Caddy, a web server written in Go, and two clients that ask it for pages at
+# the same time.
+printf ':80\nroot * /usr/share/caddy\nfile_server\n' > Caddyfile
+caddy start --config Caddyfile > /dev/null 2>&1
+ask() {
+  for _ in 1 2 3 4 5; do
+    wget -q -O "$1" http://127.0.0.1/ && cmp "$1" /usr/share/caddy/index.html || exit 1
+  done
+}
+
+point
+ask one & one=$!
+ask two & two=$!
+wait $one && wait $two && echo "10 pages"

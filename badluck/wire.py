@@ -67,11 +67,13 @@ class Spot:
 class Place:
     """An address at which a task can affect others. `call` is the system call, -1 for an access to memory.
 
-    A task was `seen` there so often, and `contested` times its order with another one mattered."""
+    `code` is a sum of the code there, 0 if that was not in memory yet. A task was `seen` there so often, and
+    `contested` times its order with another one mattered."""
 
     pid: int
     execs: int
     address: int
+    code: int
     call: int
     seen: int
     contested: int
@@ -110,8 +112,10 @@ class Event:
 class Held:
     """What became of a pause: when it began, and the task's call stack at that moment. Empty: it never began.
 
-    `halfway`: it began in the middle of an instruction, which had read memory by then and not yet written it."""
+    `known`: the task was in the program that the pause is for. `halfway`: it began in the middle of an instruction,
+    which had read memory by then and not yet written it."""
 
+    known: bool
     event: int
     nanos: int
     halfway: bool
@@ -188,8 +192,9 @@ class Wire:
         begins = [number for number, line in enumerate(lines) if line.startswith("@bl pause ")]
         found = []
         for begin, end in pairwise([*begins, len(lines) - 1]):
-            event, nanos, halfway, program = (word.partition("=")[2] for word in lines[begin].split(" ", 7)[4:])
-            found.append(Held(int(event), int(nanos), halfway == "1", program, _stack(lines[begin + 1 : end])))
+            known, event, nanos, halfway, program = (word.partition("=")[2] for word in lines[begin].split(" ", 7)[3:])
+            stack = _stack(lines[begin + 1 : end])
+            found.append(Held(known == "1", int(event), int(nanos), halfway == "1", program, stack))
         return found
 
     @staticmethod
@@ -229,9 +234,9 @@ class Wire:
 
 
 def _place(line: str) -> Place:
-    task, address, call, seen, contested, offset, file, program = line.split(" ", 9)[2:]
+    task, address, code, call, seen, contested, offset, file, program = line.split(" ", 10)[2:]
     pid, _, execs = task.partition(".")
-    numbers = (int(pid), int(execs), int(address, 16), int(call), int(seen), int(contested))
+    numbers = (int(pid), int(execs), int(address, 16), int(code, 16), int(call), int(seen), int(contested))
     return Place(*numbers, Spot(file, int(offset, 16)), program)
 
 

@@ -60,8 +60,12 @@ def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
 
 
 def test_a_story(tmp_path: Path) -> None:
-    future = Future(1, 1, (Pause(107, 3, 0x40, 2, 2000), Pause(9, 1, 0x50, 1, 10)))
-    held = [Held(3, 1_000_000, True, "copy", (Spot("/bin/copy", 0x40),)), Held(0, 0, False, "", ())]
+    future = Future(1, 1, (Pause(107, 3, 0x40, 7, 2, 2000), Pause(9, 1, 0x50, 7, 1, 10), Pause(9, 1, 0x50, 8, 1, 10)))
+    held = [
+        Held(True, 3, 1_000_000, True, "copy", (Spot("/bin/copy", 0x40),)),
+        Held(True, 0, 0, False, "", ()),
+        Held(False, 0, 0, False, "", ()),
+    ]
     events = [
         Event(1, 900_000, "enter", 107, 0, 0x40, "copy"),
         Event(4, 1_100_000, "enter", 106, 72, 0x60, "sell"),
@@ -75,13 +79,26 @@ def test_a_story(tmp_path: Path) -> None:
         "    /bin/copy+0x40",
         "1.100 ms  sell (task 106): fcntl x 2, pwrite64",
         "3.000 ms  copy (task 107) goes on",
-        "The pause 9.1:50*1+10 never began: the task did not come there so often.",
+        "The pause 9.1:50~0007*1+10 never began: the task did not come there so often.",
+        "The pause 9.1:50~0008*1+10 never began: the task never was in the program it is for.",
+    ]
+
+
+def test_a_pause_behind_a_system_call_is_told_as_such(tmp_path: Path) -> None:
+    held = [Held(True, 3, 1_000_000, False, "copy", (Spot("/bin/copy", 0x40),))]
+    exits = [Event(2, 999_000, "exit", 107, call, 0x40, "copy") for call in (72, -1)]
+    told = [
+        next(story(Future(1, 1, (Pause(107, 3, 0x40, 7, 2, 9),)), held, [event], Symbols(tmp_path))) for event in exits
+    ]
+    assert told == [
+        "1.000 ms  copy (task 107) comes back from fcntl and loses the processor for 0.009 ms, in",
+        "1.000 ms  copy (task 107) loses the processor for 0.009 ms, in",
     ]
 
 
 def test_a_long_story_is_told_in_short(tmp_path: Path) -> None:
-    future = Future(1, 1, (Pause(107, 3, 0x40, 2, 2000),))
-    held = [Held(3, 0, False, "copy", (Spot("/bin/copy", 0x40),))]
+    future = Future(1, 1, (Pause(107, 3, 0x40, 7, 2, 2000),))
+    held = [Held(True, 3, 0, False, "copy", (Spot("/bin/copy", 0x40),))]
     events = [Event(n, n * 100_000, "enter", 105 + n % 2, 202, 0x60, "pool") for n in range(20)]
     told = list(story(future, held, events, Symbols(tmp_path)))
     assert told[2:9] == [
@@ -97,9 +114,17 @@ def test_a_long_story_is_told_in_short(tmp_path: Path) -> None:
 
 def test_a_verdict(tmp_path: Path) -> None:
     moment = Moment(5, 1_200_000, 106, 18, "sell", (Spot("/bin/sell", 0x60),))
-    assert list(verdict(Decision(moment, 21), Symbols(tmp_path))) == [
+    before = [
+        Event(n, 1_100_000 + n * 10_000, "enter", pid, 18, 0x60, "sell")
+        for n, pid in enumerate((105, 106, 106, 0, 107, 106))
+    ]
+    assert list(verdict(Decision(moment, 21), before, Symbols(tmp_path))) == [
+        "1.110 ms  sell (task 106): pwrite64 x 2",
+        "1.140 ms  sell (task 107): pwrite64",
+        "1.150 ms  sell (task 106): pwrite64",
         "1.200 ms  sell (task 106) comes back from pwrite64, in",
         "    /bin/sell+0x60",
         "From here on 40 of 40 other futures fail. One step earlier it is 21 of 40.",
     ]
-    assert list(verdict(Decision(None, 40), Symbols(tmp_path))) == ["Before it began: 40 of 40 other futures fail too."]
+    always = Decision(None, 40)
+    assert list(verdict(always, [], Symbols(tmp_path))) == ["Before it began: 40 of 40 other futures fail too."]

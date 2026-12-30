@@ -69,13 +69,13 @@ def test_a_run_that_is_stopped_on_its_way() -> None:
 @pytest.mark.parametrize(("learnt", "until", "times"), [(0, 29852824, 1), (11_000_000, 11_000_000, 29)])
 def test_a_lesson(learnt: int, until: int, times: int) -> None:
     answer = (
-        b"@bl place 107.3 4b1b5c -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
-        b"@bl place 9.1 40 3 1 0 40 ? my prog\n@bl places end learnt=%d\n" % learnt
+        b"@bl place 107.3 4b1b5c a03f -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
+        b"@bl place 9.1 40 0001 3 1 0 40 ? my prog\n@bl places end learnt=%d\n" % learnt
     )
     lesson, asked = ask([RUN, answer], lambda wire: wire.learn(Future(3, 4), 10_000_000))
     assert asked == b"run seed=3 rand=4 learn=10000000\n"
-    memory = Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3")
-    call = Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog")
+    memory = Place(107, 3, 0x4B1B5C, 0xA03F, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3")
+    call = Place(9, 1, 0x40, 1, 3, 1, 0, Spot("?", 0x40), "my prog")
     assert lesson.places == (memory, call)
     assert (lesson.end.nanos, lesson.since, lesson.until) == (29852824, 10_000_000, until)
     assert (lesson.arrivals(memory), lesson.arrivals(call)) == (18 * times, 1), "what was not watched is estimated"
@@ -89,12 +89,12 @@ def test_events() -> None:
 
 def test_pauses_that_began_and_one_that_did_not() -> None:
     answer = (
-        b"@bl pause 0 togo=0 event=474 time=8185942 halfway=1 comm=sqlite3\n@bl frame b1b5c /case/sqlite3\n"
-        b"@bl frame 110d57 /case/sqlite3\n@bl pause 1 togo=5 event=0 time=0 halfway=0 comm=\n@bl pauses end\n"
+        b"@bl pause 0 known=1 event=474 time=8185942 halfway=1 comm=sqlite3\n@bl frame b1b5c /case/sqlite3\n"
+        b"@bl frame 110d57 /case/sqlite3\n@bl pause 1 known=0 event=0 time=0 halfway=0 comm=\n@bl pauses end\n"
     )
     held, _ = ask(answer, lambda wire: wire.held())
     stack = (Spot("/case/sqlite3", 0xB1B5C), Spot("/case/sqlite3", 0x110D57))
-    assert held == [Held(474, 8185942, True, "sqlite3", stack), Held(0, 0, False, "", ())]
+    assert held == [Held(True, 474, 8185942, True, "sqlite3", stack), Held(False, 0, 0, False, "", ())]
 
 
 def test_a_machine_that_falls_silent_is_quoted() -> None:

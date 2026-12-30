@@ -3,7 +3,9 @@
  * Pauses: a task loses the processor, as it does on a busy machine.
  *
  * A pause names a task and which of its programs, an address in that program,
- * how often the task has to arrive there first, and how long it is held.
+ * how often the task has to arrive there first, and how long it is held. In
+ * another future the task with that number can be another program. So a pause
+ * also has a sum of the code that it was found with.
  *
  * A run in a fixed order with a few delays put in is what Emmi, Qadeer and
  * Rakamaric call "Delay-Bounded Scheduling" (POPL 2011). They found that few
@@ -61,6 +63,18 @@ static u8 *code_at(unsigned long ip)
 	return in_vdso < vdso_image_64.size ? vdso + in_vdso : phys_to_virt(address);
 }
 
+/* A short sum of the code at this address of the running program. 0: it is not in memory. */
+u16 bl_sum_code(unsigned long ip)
+{
+	const u8 *code = code_at(ip);
+	u64 bytes = 0;
+
+	if (!code)
+		return 0;
+	memcpy(&bytes, code, min(sizeof(bytes), PAGE_SIZE - offset_in_page(ip)));
+	return bl_mix(bytes, 1) | 1;
+}
+
 static void set_trap(unsigned long ip)
 {
 	struct bl_trap *trap = &bl.traps[bl.ntraps];
@@ -83,9 +97,13 @@ static void step_done(void)
 	bl_close_again();
 }
 
-static bool is_for_me(const struct bl_pause *pause)
+static bool is_for_me(struct bl_pause *pause)
 {
-	return pause->pid == current->pid && pause->execs == current->self_exec_id;
+	if (!pause->togo || pause->pid != current->pid || pause->execs != current->self_exec_id ||
+	    bl_sum_code(pause->ip) != pause->code)
+		return false;
+	pause->known = true;
+	return true;
 }
 
 /* The very last step before user space. */
@@ -93,6 +111,7 @@ void bl_arm(void)
 {
 	struct pt_regs *regs = current_pt_regs();
 	struct bl_task *me = &current->bl;
+	unsigned long mine = 0;
 	int i;
 
 	bl_change_guest();
@@ -108,8 +127,10 @@ void bl_arm(void)
 	}
 	if (!me->steps) {
 		for (i = 0; i < bl.npauses; i++)
-			if (bl.pauses[i].togo && is_for_me(&bl.pauses[i]))
-				set_trap(bl.pauses[i].ip);
+			if (is_for_me(&bl.pauses[i]))
+				__set_bit(i, &mine);
+		for_each_set_bit(i, &mine, BL_PAUSES)
+			set_trap(bl.pauses[i].ip);
 		if (me->circle && me->circle_execs == current->self_exec_id)
 			set_trap(me->circle);
 	}
@@ -130,7 +151,9 @@ void bl_disarm(void)
 	while (bl.ntraps) {
 		struct bl_trap *trap = &bl.traps[--bl.ntraps];
 
-		*trap->code = trap->was;
+		/* a compiler in the program may have put new code there */
+		if (*trap->code == INT3_INSN_OPCODE)
+			*trap->code = trap->was;
 	}
 }
 
@@ -289,7 +312,7 @@ bool bl_trapped(struct pt_regs *regs)
 	for (i = 0; i < bl.npauses; i++) {
 		struct bl_pause *pause = &bl.pauses[i];
 
-		if (!pause->togo || !is_for_me(pause) || pause->ip != ip)
+		if (pause->ip != ip || !is_for_me(pause))
 			continue;
 		ours = true;
 		pause->togo -= bl_arrives(&pause->last, regs);
@@ -315,8 +338,8 @@ void bl_print_pauses(void)
 	for (i = 0; i < bl.npauses; i++) {
 		struct bl_pause *pause = &bl.pauses[i];
 
-		bl_print("@bl pause %d togo=%u event=%llu time=%llu halfway=%d comm=%s\n",
-			 i, pause->togo, pause->event, pause->time, pause->halfway, pause->comm);
+		bl_print("@bl pause %d known=%d event=%llu time=%llu halfway=%d comm=%s\n",
+			 i, pause->known, pause->event, pause->time, pause->halfway, pause->comm);
 		bl_print_stack(&pause->stack);
 	}
 	bl_print("@bl pauses end\n");

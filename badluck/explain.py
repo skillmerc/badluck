@@ -12,10 +12,12 @@ from pathlib import Path
 from .calls import name_of
 from .decide import OTHERS, Decision
 from .future import Future
-from .wire import End, Event, Held, Spot, Wire
+from .wire import End, Event, Held, Moment, Spot, Wire
 
 _HOME = "/case/"  # where a case's files are in the machine
 _MOST_TURNS = 8  # that are told of one pause
+_LEAD_UP = 60  # events before the moment at which it was decided ...
+_LAST_TURNS = 3  # ... and how many turns of them are told
 
 
 def _address_of(binary: Path, offset: int) -> int | None:
@@ -78,15 +80,20 @@ def _work(events: Iterable[Event]) -> str:
 
 
 def _turns(events: Iterable[Event]) -> list[str]:
-    """Which task ran when, and what it did. When there were many turns, the first and the last few."""
+    """Which task ran when, and what it did."""
     turns = []
-    for pid, group in groupby(events, key=lambda event: event.pid):
+    for pid, group in groupby((event for event in events if event.pid), key=lambda event: event.pid):
         turn = list(group)
         if work := _work(turn):
             turns.append(f"{_millis(turn[0].nanos)}  {turn[0].program} (task {pid}): {work}")
-    if len(turns) > _MOST_TURNS:
-        return [*turns[:3], f"... {len(turns) - 6} more turns ...", *turns[-3:]]
     return turns
+
+
+def _shortened(turns: list[str]) -> list[str]:
+    """The first and the last few, when there are many."""
+    if len(turns) <= _MOST_TURNS:
+        return turns
+    return [*turns[:3], f"... {len(turns) - 6} more turns ...", *turns[-3:]]
 
 
 async def explain(wire: Wire, future: Future, symbols: Symbols) -> tuple[End, list[str]]:
@@ -94,7 +101,7 @@ async def explain(wire: Wire, future: Future, symbols: Symbols) -> tuple[End, li
     end = await wire.run(future)
     held = await wire.held()
     spans = [
-        (what.event, what.nanos + pause.micros * 1000)
+        (max(0, what.event - 1), what.nanos + pause.micros * 1000)
         for pause, what in zip(future.pauses, held, strict=True)
         if what.stack
     ]
@@ -107,26 +114,39 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
     began = sorted(
         (pause for pause in zip(future.pauses, held, strict=True) if pause[1].stack), key=lambda one: one[1].nanos
     )
+    just_before = {event.number + 1: event for event in events if event.kind == "exit" and event.call >= 0}
     for pause, what in began:
         who = f"{what.program} (task {pause.pid})"
+        call = just_before.get(what.event)
+        after = f"comes back from {name_of(call.call)} and " if call and call.address == pause.address else ""
         halfway = " between reading and writing" * what.halfway
-        yield f"{_millis(what.nanos)}  {who} loses the processor for {pause.micros / 1000:g} ms{halfway}, in"
+        yield f"{_millis(what.nanos)}  {who} {after}loses the processor for {pause.micros / 1000:g} ms{halfway}, in"
         yield from symbols.stack(what.stack)
         until = what.nanos + pause.micros * 1000
-        during = [e for e in events if what.nanos <= e.nanos <= until and e.pid not in (0, pause.pid)]
-        yield from _turns(during)
+        yield from _shortened(_turns(e for e in events if what.nanos <= e.nanos <= until and e.pid != pause.pid))
         yield f"{_millis(until)}  {who} goes on"
     for pause, what in zip(future.pauses, held, strict=True):
         if not what.stack:
-            yield f"The pause {pause} never began: the task did not come there so often."
+            why = (
+                "the task did not come there so often" if what.known else "the task never was in the program it is for"
+            )
+            yield f"The pause {pause} never began: {why}."
 
 
-def verdict(decision: Decision, symbols: Symbols) -> Iterator[str]:
-    """The moment at which it was decided that a future fails."""
+async def lead_up(wire: Wire, future: Future, moment: Moment) -> list[Event]:
+    """What happened just before a moment of a future."""
+    await wire.run(future)
+    events = await wire.events(max(0, moment.event - _LEAD_UP), moment.nanos)
+    return [event for event in events if event.number <= moment.event]
+
+
+def verdict(decision: Decision, before: Sequence[Event], symbols: Symbols) -> Iterator[str]:
+    """The moment at which it was decided that a future fails, and what happened just before."""
     moment = decision.moment
     if not moment:
         yield f"Before it began: {OTHERS} of {OTHERS} other futures fail too."
         return
+    yield from _turns(before)[-_LAST_TURNS:]
     what = name_of(moment.call) if moment.call >= 0 else "a trap"
     yield f"{_millis(moment.nanos)}  {moment.program} (task {moment.pid}) comes back from {what}, in"
     yield from symbols.stack(moment.stack)

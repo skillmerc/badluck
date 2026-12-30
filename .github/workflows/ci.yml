@@ -20,7 +20,7 @@ jobs:
       - run: ruff check && ruff format --check
       - run: mypy
       - run: pytest
-      - run: shellcheck ci/*.sh kernel/*.sh guest/*.sh bench/*.sh examples/*/build examples/*/run tests/e2e/*/*/run
+      - run: shellcheck ci/*.sh ci/*/*.sh kernel/*.sh guest/*.sh bench/*.sh examples/*/build examples/*/run tests/e2e/*/*/run
 
   kernel:
     uses: ./.github/workflows/kernel.yml

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
@@ -53,7 +54,8 @@ class Lab:
         self._client = client
         self._tags = (_TAG, f"{_TAG}-{name}")
         self._made = 0
-        self.lost = 0
+        self.lost: Counter[str] = Counter()
+        """Why clones were lost on the way, and how many."""
 
     async def point(self, kernel: Path, case: Case) -> virtax.Point:
         """Boot the case's machine and take a point of it at the moment where the futures begin."""
@@ -169,8 +171,8 @@ class Lab:
         for wait in _WAITS:
             try:
                 return await do()
-            except (virtax.VirtaxError, Gone):
-                self.lost += 1
+            except (virtax.VirtaxError, Gone) as error:
+                self.lost[str(error)] += 1
                 await asyncio.sleep(wait)
         return await do()
 

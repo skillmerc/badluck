@@ -7,7 +7,8 @@ case=$(realpath "$1") seconds=$2 loops=$3
 work=$(mktemp -d /dev/shm/plain.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin"
-ln -s "$(command -v true)" "$work/bin/point"
+printf '#!/bin/sh\n' > "$work/bin/point"
+chmod +x "$work/bin/point"
 export PATH=$work/bin:$PATH
 
 one_loop() {

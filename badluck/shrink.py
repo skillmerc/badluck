@@ -1,4 +1,4 @@
-"""Make a failing future as small as it gets: fewer pauses, then shorter ones."""
+"""Make a failing future as small as it gets: no turns, fewer pauses, then shorter ones."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ _CLOSE_ENOUGH = 1.1
 
 async def shrink(future: Future, fails: Callable[[Future], Awaitable[bool]]) -> Future:
     """The smallest future on the way down from `future` that still fails. `future` itself has to."""
+    if future.turns and await fails(replace(future, turns=0)):
+        future = replace(future, turns=0)
     index = 0
     while index < len(future.pauses):
         fewer = replace(future, pauses=future.pauses[:index] + future.pauses[index + 1 :])

@@ -10,13 +10,16 @@ from badluck.hunt import Hunt, Terrain, plan
 from badluck.lab import Lab
 from badluck.wire import End, Lesson, Place, Spot
 
-PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
+PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, 256 * n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
 
 
 def test_a_number_always_means_the_same_future() -> None:
     # Written down once: a change here would make every line that a user kept mean something else.
-    assert str(plan(9, TERRAIN)) == "seed=9 rand=9 pauses=102.2:400005*6+9777,102.2:400023*3+1439,101.2:400001*1+854"
+    assert (
+        str(plan(9, TERRAIN))
+        == "seed=9 rand=9 pauses=102.2:400005~0500*6+9777,102.2:400023~2300*3+1439,101.2:400001~0100*1+854"
+    )
 
 
 def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
@@ -36,8 +39,8 @@ def test_the_first_futures_have_no_pauses() -> None:
 
 
 def test_what_lessons_teach() -> None:
-    def place(call: int, seen: int, contested: int, address: int = 0x40) -> Place:
-        return Place(100, 2, address, call, seen, contested, Spot("/case/x", address), "x")
+    def place(call: int, seen: int, contested: int, address: int = 0x40, code: int = 7) -> Place:
+        return Place(100, 2, address, code, call, seen, contested, Spot("/case/x", address), "x")
 
     fcntl, getpid, memory = 72, 39, -1
     first = End("done", 0, 9, 9, 5_000_000, "0" * 16, "0" * 16, "")
@@ -45,7 +48,7 @@ def test_what_lessons_teach() -> None:
     terrain = Terrain.of(
         [
             Lesson(first, (place(fcntl, 3, 1), place(getpid, 9, 9, 0x50), place(memory, 2, 0, 0x60)), 0, 5_000_000),
-            Lesson(second, (place(fcntl, 8, 4), place(memory, 5, 5, 0x30)), 0, 7_000_000),
+            Lesson(second, (place(fcntl, 8, 4), place(memory, 5, 5, 0x30), place(fcntl, 9, 9, code=0)), 0, 7_000_000),
         ]
     )
     assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000)

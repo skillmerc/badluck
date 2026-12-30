@@ -3,7 +3,8 @@
 Trying random orders at every instruction would take for ever. Two things make it short. Tasks affect each other only
 in system calls and in memory that both can reach, so a first few runs learn the addresses where that happens (the
 kernel side is kernel/badluck/places.c). And most bugs of this kind need one or two unlucky pauses, not a wild order.
-So a future is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses.
+So a future is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses. In some
+futures the tasks also take turns, as if each had a processor of its own.
 
 Everything follows from the number of the future: future 723 of a case is the same on every machine.
 """
@@ -29,6 +30,7 @@ _LESSONS = 8  # the first futures have no pauses and learn where to put some
 _MOST_PAUSES = 6
 _LONGEST = 3  # the longest pause is a third of a run ...
 _SPREAD = 33  # ... and the shortest a hundredth
+_TAKE_TURNS = 4  # one future in so many
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,11 +49,11 @@ class Terrain:
 
     @classmethod
     def of(cls, lessons: Sequence[Lesson]) -> Terrain:
-        known: dict[tuple[int, int, int], Place] = {}
+        known: dict[tuple[int, int, int, int], Place] = {}
         for lesson in lessons:
             for place in lesson.places:
-                if place.contested and place.call not in PRIVATE:
-                    key = (place.pid, place.execs, place.address)
+                if place.contested and place.code and place.call not in PRIVATE:
+                    key = (place.pid, place.execs, place.address, place.code)
                     before = known.get(key, place)
                     known[key] = replace(before, seen=max(before.seen, lesson.arrivals(place)))
         return cls(tuple(known[key] for key in sorted(known)), max(lesson.end.nanos for lesson in lessons))
@@ -69,9 +71,10 @@ class Found:
 
 def plan(number: int, terrain: Terrain) -> Future:
     """Future `number` of a case."""
-    if number < _LESSONS or not terrain.places:
-        return Future(number, number)
     draw = random.Random(number).random  # of all of Random, only this is promised never to change
+    turns = 1 << int(draw() * 4) if number % _TAKE_TURNS == _TAKE_TURNS - 1 else 0
+    if number < _LESSONS or not terrain.places:
+        return Future(number, number, turns=turns)
     kinds = terrain.kinds
     pauses = []
     for _ in range(1 + int(draw() * _MOST_PAUSES)):
@@ -79,8 +82,8 @@ def plan(number: int, terrain: Terrain) -> Future:
         place = kind[int(draw() * len(kind))]
         arrival = 1 + int(draw() * place.seen)
         micros = terrain.nanos / 1000 / _LONGEST * _SPREAD ** -draw()
-        pauses.append(Pause(place.pid, place.execs, place.address, arrival, max(1, int(micros))))
-    return Future(number, number, tuple(pauses))
+        pauses.append(Pause(place.pid, place.execs, place.address, place.code, arrival, max(1, int(micros))))
+    return Future(number, number, tuple(pauses), turns)
 
 
 class Hunt:

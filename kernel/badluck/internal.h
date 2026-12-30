@@ -58,6 +58,7 @@ struct bl_place {
 	u64	ip;
 	u32	pid;
 	u32	execs;		/* the task's self_exec_id: which program it runs */
+	u16	code;		/* a sum of the code there */
 	s32	nr;		/* the system call, -1 for memory */
 	u32	seen;		/* how often the task arrived there */
 	u32	contested;	/* and how often its order with others mattered */
@@ -68,13 +69,16 @@ struct bl_place {
 
 /*
  * Hold task @pid, in the program that it is in after @execs calls of exec, for
- * @length when it arrives at @ip for the @togo-th time.
+ * @length when it arrives at @ip for the @togo-th time. @code is the sum of the
+ * code there.
  */
 struct bl_pause {
 	u64	ip;
 	u64	length;
 	u32	pid;
 	u32	execs;
+	u16	code;
+	bool	known;		/* the task was in that program */
 	struct bl_arrivals last;
 	u32	togo;		/* 0 once it has begun, and then: */
 	u64	event;
@@ -117,6 +121,7 @@ struct bl_state {
 	u64	learnt;		/* and up to then; 0: to the end */
 
 	/* the order */
+	u64	turns;		/* one in so many exits lets another task run; 0: none */
 	struct bl_pause	pauses[BL_PAUSES];
 	u32	npauses;
 	struct bl_trap	traps[BL_PAUSES + 2];
@@ -213,6 +218,7 @@ int bl_updates(struct insn *insn);
 void bl_order_begin(void);
 
 /* pauses.c */
+u16 bl_sum_code(unsigned long ip);
 void bl_note_stack(struct bl_stack *stack, const struct pt_regs *regs);
 void bl_print_stack(const struct bl_stack *stack);
 bool bl_open_vdso(void);

@@ -18,7 +18,7 @@ import virtax
 
 from badluck.case import Case
 from badluck.cli import main
-from badluck.future import Future
+from badluck.future import Future, Pause
 from badluck.lab import Lab
 from badluck.pool import at_a_time
 from badluck.wire import End, Lesson, Silent, Wire
@@ -52,8 +52,7 @@ def with_point(case: Path, use: Callable[[Lab, virtax.Point], Awaitable[T]]) -> 
 
 
 async def live(lab: Lab, point: virtax.Point, future: Future) -> End:
-    async with lab.clone(point) as wire:
-        return await wire.run(future, memory=True)
+    return await lab.with_clone(point, lambda wire: wire.run(future, memory=True))
 
 
 def built(name: str) -> Path:
@@ -101,6 +100,21 @@ def test_other_random_numbers_and_the_same_time() -> None:
     assert one[2:5] != other[2:5], "the uuid and /dev/urandom are not"
 
 
+def test_a_pause_is_only_for_the_code_that_it_was_found_with() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> list[str]:
+        lesson = await lab.with_clone(point, lambda wire: wire.learn(Future(1, 2)))
+        place = next(place for place in lesson.places if place.contested)
+
+        def held(code: int) -> Future:
+            return Future(1, 2, (Pause(place.pid, place.execs, place.address, code, 1, 50),))
+
+        return [(await live(lab, point, one)).trace for one in (Future(1, 2), held(place.code), held(place.code ^ 2))]
+
+    without, with_it, with_another = with_point(COUNTER, use)
+    assert with_it != without
+    assert with_another == without
+
+
 def test_programs_that_wait_in_a_loop() -> None:
     async def use(lab: Lab, point: virtax.Point) -> tuple[list[End], list[str]]:
         ends = [end async for end in at_a_time(5, (live(lab, point, Future(4, 4)) for _ in range(20)))]
@@ -116,17 +130,17 @@ def test_programs_that_wait_in_a_loop() -> None:
 
 @pytest.mark.parametrize("name", sorted(path.name for path in (HERE / "images").iterdir()))
 def test_images(name: str) -> None:
-    """Software as its makers publish it: two futures, ten clones for each. And to be watched changes nothing.
+    """Software as its makers publish it: two futures, ten clones for each. In the second the tasks take turns, as on
+    many processors. And to be watched changes nothing.
 
     CI does this on several machines, of AMD and of Intel, and compares what they wrote to $BADLUCK_TRACES."""
 
     async def use(lab: Lab, point: virtax.Point) -> tuple[list[tuple[int, End]], Lesson]:
         async def one(seed: int) -> tuple[int, End]:
-            return seed, await live(lab, point, Future(seed, seed))
+            return seed, await live(lab, point, Future(seed, seed, turns=2 * (seed - 1)))
 
         ends = [end async for end in at_a_time(4, (one(seed) for seed in (1, 2) for _ in range(10)))]
-        async with lab.clone(point) as wire:
-            return ends, await wire.learn(Future(1, 1))
+        return ends, await lab.with_clone(point, lambda wire: wire.learn(Future(1, 1)))
 
     every, lesson = with_point(HERE / "images" / name, use)
     clones = Counter(every)
@@ -184,7 +198,7 @@ def test_another_clone_takes_the_place_of_one_that_is_lost() -> None:
                 await kill_a_clone()
             return await wire.run(Future(1, 2), memory=True)
 
-        return await live(lab, point, Future(1, 2)), await lab.with_clone(point, lost_once), lab.lost
+        return await live(lab, point, Future(1, 2)), await lab.with_clone(point, lost_once), lab.lost.total()
 
     before, after, lost = with_point(CASES / "senses", use)
     assert before == after

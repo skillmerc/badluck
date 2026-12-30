@@ -91,7 +91,7 @@ static void begin_future(u64 rand)
 	bl_seed_random(rand);
 }
 
-/* pauses=<pid>.<execs>:<address>*<arrivals>+<microseconds>,... */
+/* pauses=<pid>.<execs>:<address>~<sum of the code>*<arrivals>+<microseconds>,... */
 static int read_pauses(char *text)
 {
 	char *one;
@@ -105,8 +105,8 @@ static int read_pauses(char *text)
 		if (bl.npauses == BL_PAUSES)
 			return -EINVAL;
 		memset(pause, 0, sizeof(*pause));
-		if (sscanf(one, "%u.%u:%llx*%u+%llu", &pause->pid, &pause->execs, &pause->ip,
-			   &pause->togo, &length) != 5 ||
+		if (sscanf(one, "%u.%u:%llx~%hx*%u+%llu", &pause->pid, &pause->execs, &pause->ip,
+			   &pause->code, &pause->togo, &length) != 6 ||
 		    !pause->togo || pause->ip >= TASK_SIZE_MAX)
 			return -EINVAL;
 		pause->length = length * NSEC_PER_USEC;
@@ -115,12 +115,13 @@ static int read_pauses(char *text)
 	return 0;
 }
 
-/* seed=1 rand=2 pauses=... stop=<exits> limit=<virtual ms> mem=1 learn=<virtual ns> */
+/* seed=1 rand=2 turns=3 pauses=... stop=<exits> limit=<virtual ms> mem=1 learn=<virtual ns> */
 static int read_future(char *text, u64 *rand)
 {
 	char *word;
 
 	bl.seed = 0;
+	bl.turns = 0;
 	bl.npauses = 0;
 	bl.pause_end = 0;
 	bl.stop = 0;
@@ -145,6 +146,8 @@ static int read_future(char *text, u64 *rand)
 			bl.seed = number;
 		else if (!strcmp(word, "rand"))
 			*rand = number;
+		else if (!strcmp(word, "turns"))
+			bl.turns = number;
 		else if (!strcmp(word, "stop"))
 			bl.stop = number;
 		else if (!strcmp(word, "limit"))

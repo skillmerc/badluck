@@ -15,7 +15,7 @@ import virtax
 
 from .case import Case
 from .decide import decide
-from .explain import Symbols, explain, verdict
+from .explain import Symbols, explain, lead_up, verdict
 from .future import Future
 from .hunt import Found, Hunt
 from .kernel import boot_disk
@@ -56,9 +56,13 @@ async def _explain(lab: Lab, case: Case, point: virtax.Point, future: Future, wo
     symbols = Symbols(case.directory)
     end, told = await lab.with_clone(point, lambda wire: explain(wire, future, symbols))
     print("\n".join(told), flush=True)
-    if not end.good:
-        print("\nWhen is it decided? From moments inside this future clones go on into others ...", flush=True)
-        print("\n".join(verdict(await decide(lab, point, future, end.exits, workers), symbols)))
+    if end.good:
+        return
+    print("\nWhen is it decided? From moments inside this future clones go on into others ...", flush=True)
+    decision = await decide(lab, point, future, end.exits, workers)
+    moment = decision.moment
+    before = await lab.with_clone(point, lambda wire: lead_up(wire, future, moment)) if moment else []
+    print("\n".join(verdict(decision, before, symbols)))
 
 
 async def _hunt(args: argparse.Namespace) -> int:
@@ -75,8 +79,8 @@ async def _hunt(args: argparse.Namespace) -> int:
                 if not args.all:
                     break
         print(f"{hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed.", flush=True)
-        if lab.lost:
-            print(f"virtax lost {lab.lost} clones on the way, and others took their place.", flush=True)
+        for why, count in lab.lost.items():
+            print(f"{count} clones were lost on the way, and others took their place: {why}", flush=True)
         if not first:
             return 0
 

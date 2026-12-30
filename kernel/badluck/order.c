@@ -5,6 +5,10 @@
  * Every task has a priority that follows from the seed. The runnable one with
  * the highest runs until it sleeps or is paused (pauses.c). With seed 0 the
  * priorities follow the order in which tasks were made.
+ *
+ * On many processors tasks run side by side. A future with "turns" is like
+ * that: every now and then a task that leaves the kernel is put behind all
+ * others, so they all get on together.
  */
 #include <linux/entry-common.h>
 #include <linux/ptrace.h>
@@ -85,6 +89,8 @@ void bl_exit(struct pt_regs *regs)
 	if (bl.now > bl.until || bl.exits > bl.most_exits)
 		bl_end("out of time", -1, NULL, 0);
 
+	if (bl.turns && nr_running() > 1 && bl_roll() % bl.turns == 0)
+		bl_put_behind(me);
 	if (me->pid != bl.last_pid) {
 		bl.last_pid = me->pid;
 		bl.streak = 0;

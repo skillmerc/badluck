@@ -53,6 +53,7 @@ static struct bl_place *count(struct pt_regs *regs, int nr)
 		place->ip = regs->ip;
 		place->pid = current->pid;
 		place->execs = current->self_exec_id;
+		place->code = bl_sum_code(regs->ip);
 		place->nr = nr;
 		strscpy(place->comm, current->comm, sizeof(place->comm));
 		bl_find_spot(&place->spot, regs->ip);
@@ -123,9 +124,9 @@ void bl_print_places(void)
 		struct bl_place *place = &bl_places[i];
 
 		if (place->contested)
-			bl_print("@bl place %u.%u %llx %d %u %u %llx %s %s\n", place->pid, place->execs,
-				 place->ip, place->nr, place->seen, place->contested,
-				 place->spot.offset, place->spot.file, place->comm);
+			bl_print("@bl place %u.%u %llx %04x %d %u %u %llx %s %s\n", place->pid,
+				 place->execs, place->ip, place->code, place->nr, place->seen,
+				 place->contested, place->spot.offset, place->spot.file, place->comm);
 	}
 	bl_print("@bl places end learnt=%llu\n", bl.learnt);
 }
