@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -29,8 +29,9 @@ from .wire import End, Lesson, Place, Wire
 
 _LESSONS = 8  # the first futures have no pauses and learn where to put some
 _MOST_PAUSES = 6
-_LONGEST = 3  # the longest pause is a third of a run ...
-_SPREAD = 33  # ... and the shortest a hundredth
+_LONGEST = 3  # the longest pause is a third of a run, and half of them are not shorter than ...
+_SPREAD = 33  # ... a hundredth of it. The others are anything between that and ...
+_SHORTEST = 5.0  # ... so many microseconds. A test may wait for seconds, and what goes wrong in it takes one of them.
 _TAKE_TURNS = 4  # one future in so many
 
 
@@ -74,6 +75,15 @@ class Found:
     seconds: float
 
 
+def _length(terrain: Terrain, draw: Callable[[], float]) -> int:
+    """How long a pause takes, in microseconds. Each order of magnitude is as likely as another."""
+    longest = terrain.nanos / 1000 / _LONGEST
+    long = longest / _SPREAD
+    if draw() < 0.5 or long <= _SHORTEST:
+        return max(1, int(longest * _SPREAD ** -draw()))
+    return int(_SHORTEST * (long / _SHORTEST) ** draw())
+
+
 def plan(number: int, terrain: Terrain) -> Future:
     """Future `number` of a case."""
     draw = random.Random(number).random  # of all of Random, only this is promised never to change
@@ -87,8 +97,7 @@ def plan(number: int, terrain: Terrain) -> Future:
         tasks = kind[int(draw() * len(kind))]
         place = tasks[int(draw() * len(tasks))]
         arrival = 1 + int(draw() * place.seen)
-        micros = terrain.nanos / 1000 / _LONGEST * _SPREAD ** -draw()
-        pauses.append(Pause(place.pid, place.execs, place.address, place.code, arrival, max(1, int(micros))))
+        pauses.append(Pause(place.pid, place.execs, place.address, place.code, arrival, _length(terrain, draw)))
     return Future(number, number, tuple(pauses), turns)
 
 
