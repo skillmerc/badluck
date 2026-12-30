@@ -1,0 +1,42 @@
+#!/bin/sh
+# A shop with two programs and one SQLite database. The first sells, ten items
+# at a time. The second copies the write-ahead log into the database now and
+# then. In the end the books must be right. Nothing in here knows of a bug.
+
+sell() {
+  for customer in $(seq 12); do
+    echo "BEGIN IMMEDIATE; UPDATE stock SET sold = sold + 1 WHERE id % 6 = $((customer % 6)); COMMIT;"
+    echo "SELECT usleep(abs(random() % 4000));"
+  done
+}
+
+copy() {
+  for _ in $(seq 5); do
+    echo "PRAGMA wal_checkpoint; PRAGMA wal_checkpoint;"
+    echo "SELECT usleep(abs(random() % 10000));"
+  done
+}
+
+./sqlite3 shop.db < shop.sql
+sell=$(sell) copy=$(copy)
+
+# Both programs start and open the database ...
+mkfifo to_seller to_copier
+./sqlite3 shop.db < to_seller > seller &
+./sqlite3 shop.db < to_copier > copier &
+exec 3> to_seller 4> to_copier
+for program in 3 4; do
+  echo "PRAGMA busy_timeout = 10000; SELECT count(*) FROM stock;" >&$program
+done
+until [ -s seller ] && [ -s copier ]; do sleep 0.01; done
+
+# ... and virtax takes a point of the machine. The rest happens in every future.
+point
+echo "$sell" >&3
+echo "$copy" >&4
+exec 3>&- 4>&-
+wait
+./sqlite3 shop.db "PRAGMA integrity_check; SELECT 'sold: ' || sum(sold) FROM stock;" > books
+cat books
+[ "$(cat books)" = "ok
+sold: 120" ]

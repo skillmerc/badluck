@@ -1,0 +1,16 @@
+#!/bin/sh
+# Two programs add to one number. Each reads it, adds one and writes it back.
+add() {
+  for _ in 1 2 3 4 5; do
+    number=$(cat total)
+    echo $((number + 1)) > total
+  done
+}
+
+echo 0 > total
+point
+add &
+add &
+wait
+echo "total: $(cat total)"
+grep -qx 10 total
