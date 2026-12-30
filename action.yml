@@ -22,7 +22,7 @@ runs:
       shell: bash
       run: sudo chmod 666 /dev/kvm && "$GITHUB_ACTION_PATH/ci/virtax-up.sh"
       env:
-        VIRTAX_RELEASE: 0.1.27
+        VIRTAX_RELEASE: 0.1.28
     - name: Install badluck
       shell: bash
       run: python3 -m venv ~/badluck && ~/badluck/bin/pip install -q -c "$GITHUB_ACTION_PATH/ci/tested-with.txt" "$GITHUB_ACTION_PATH"

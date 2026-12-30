@@ -10,7 +10,7 @@ permissions:
   contents: read
 env:
   # what this was tested with last
-  VIRTAX_RELEASE: 0.1.27
+  VIRTAX_RELEASE: 0.1.28
   PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
   MINUTES: ${{ inputs.minutes }}
 

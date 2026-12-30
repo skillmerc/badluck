@@ -6,7 +6,7 @@ set -euo pipefail
 
 dir=${1:-$HOME/virtax-one}
 size=${VIRTAX_POOL_SIZE:-48GiB}
-release=${VIRTAX_RELEASE:-latest}  # or a number, as 0.1.27
+release=${VIRTAX_RELEASE:-latest}  # or a number, as 0.1.28
 
 [ -e /dev/kvm ] || { echo "no /dev/kvm on this machine" >&2; exit 1; }
 
