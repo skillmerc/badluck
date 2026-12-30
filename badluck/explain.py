@@ -61,9 +61,16 @@ class Symbols:
         return [plain if name == "??" else name if line.endswith(":?") else f"{name}  {line}" for name, line in pairs]
 
     def stack(self, spots: Iterable[Spot]) -> Iterator[str]:
-        """The lines of a call stack, up to main: what the C library does before that is of no interest."""
-        for depth, spot in enumerate(spots):
-            for line in self.lines(spot, returns=depth > 0):
+        """The lines of a call stack, up to main: what the C library does before that is of no interest.
+
+        Calls one after the other in a file that has no names share a line."""
+        lines = ((spot.file, line) for depth, spot in enumerate(spots) for line in self.lines(spot, returns=depth > 0))
+        for (_, nameless), group in groupby(lines, key=lambda one: (one[0], one[1].startswith(f"{one[0]}+"))):
+            some = [line for _, line in group]
+            if nameless:
+                yield f"    {some[0]}" + (f" (and {len(some) - 1} more)" if some[1:] else "")
+                continue
+            for line in some:
                 yield f"    {line}"
                 if line.split(" ")[0] == "main":
                     return

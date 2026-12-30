@@ -59,6 +59,15 @@ def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
     assert symbols.lines(Spot("/case/gone", 0x40)) == ["/case/gone+0x40"]
 
 
+def test_calls_without_names_share_a_line(tmp_path: Path) -> None:
+    spots = [Spot(file, offset) for file, offset in (("libc", 1), ("libc", 2), ("mkdir", 3), ("libc", 4), ("libc", 5))]
+    assert list(Symbols(tmp_path).stack(spots)) == [
+        "    libc+0x1 (and 1 more)",
+        "    mkdir+0x3",
+        "    libc+0x4 (and 1 more)",
+    ]
+
+
 def test_a_story(tmp_path: Path) -> None:
     future = Future(1, 1, (Pause(107, 3, 0x40, 7, 2, 2000), Pause(9, 1, 0x50, 7, 1, 10), Pause(9, 1, 0x50, 8, 1, 10)))
     held = [
