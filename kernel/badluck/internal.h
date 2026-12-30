@@ -130,8 +130,6 @@ struct bl_state {
 	bool	stepping;	/* the task in user space comes back after one instruction */
 	bool	stepped;	/* and that is how it came */
 	u32	low;
-	u32	last_pid;
-	u64	streak;
 
 	/* programs that go round in a circle */
 	struct task_struct *followed;	/* does it? */

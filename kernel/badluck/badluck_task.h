@@ -25,6 +25,7 @@ struct bl_half {
 /* What badluck knows of a task, part of task_struct. */
 struct bl_task {
 	u32	prio;		/* the runnable task with the highest runs */
+	u32	streak;		/* how often it went on while others could run */
 	bool	quiet;		/* this way out follows a trap of ours and is no event */
 	bool	steps;		/* it does a single instruction and comes back */
 	unsigned long step_from; /* where that is */

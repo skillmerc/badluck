@@ -82,8 +82,6 @@ static void set_defaults(void)
 /* From now on another future. */
 static void begin_future(u64 rand)
 {
-	bl.last_pid = 0;
-	bl.streak = 0;
 	bl.followed = NULL;
 	bl.anybody_waits = false;
 	bl.moved = false;

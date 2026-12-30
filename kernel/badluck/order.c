@@ -17,8 +17,8 @@
 #include <linux/sched/stat.h>
 #include "internal.h"
 
-/* A task that goes on for so many exits, while others could run, is put behind. */
-#define PATIENCE	20000
+/* A task that was let on so many times, while others could run, is put behind. */
+#define PATIENCE	5000
 
 static u32 first_place(struct task_struct *p)
 {
@@ -93,11 +93,9 @@ void bl_exit(struct pt_regs *regs)
 
 	if (bl.turns && nr_running() > 1 && bl_roll() % bl.turns == 0)
 		bl_put_behind(me);
-	if (me->pid != bl.last_pid) {
-		bl.last_pid = me->pid;
-		bl.streak = 0;
-	} else if (++bl.streak > PATIENCE) {
-		bl.streak = 0;
+	/* each has a count of its own: a third one may drop in all the time, and end nobody's wait */
+	if (nr_running() > 1 && ++me->bl.streak > PATIENCE) {
+		me->bl.streak = 0;
 		bl_put_behind(me);
 		bl_look_again();
 	}
