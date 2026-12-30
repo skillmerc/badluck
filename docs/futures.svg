@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="ui-sans-serif, system-ui, Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+<title>One machine boots once and a point is taken of it. Each clone lives another future. One fails. From a point inside it others are tried, to see when the failure was decided.</title>
+<rect x="1" y="1" width="958" height="468" rx="14" fill="#fcfbf8" stroke="#d8d4ca"/>
+<text x="28" y="42" fill="#2b2a28" font-size="16" font-weight="600" text-anchor="start">One machine boots, once</text>
+<rect x="28" y="60" width="236" height="176" rx="10" fill="#ffffff" stroke="#b9b4a7"/>
+<rect x="40" y="72" width="212" height="40" rx="6" fill="#e3ebf6" stroke="none"/>
+<text x="146" y="97" fill="#2b2a28" font-size="14" font-weight="400" text-anchor="middle">your case, in any image</text>
+<rect x="40" y="118" width="212" height="62" rx="6" fill="#dfeee0" stroke="none"/>
+<text x="146" y="142" fill="#2b2a28" font-size="14" font-weight="400" text-anchor="middle">Linux with groundhog inside</text>
+<text x="146" y="163" fill="#77736a" font-size="12.5" font-weight="400" text-anchor="middle">clock, order, disk, random, cpuid</text>
+<rect x="40" y="186" width="212" height="38" rx="6" fill="#efece4" stroke="none"/>
+<text x="146" y="210" fill="#2b2a28" font-size="14" font-weight="400" text-anchor="middle">a virtax machine, as it is</text>
+<text x="28" y="262" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">From the moment it is sealed, no</text>
+<text x="28" y="280" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">interrupt from outside gets in. Its</text>
+<text x="28" y="298" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">time moves only when it does</text>
+<text x="28" y="316" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">something.</text>
+<path d="M264 148 H317" stroke="#2b2a28" stroke-width="1.6" fill="none"/>
+<circle cx="330" cy="148" r="11" fill="#2b2a28"/>
+<text x="330" y="182" fill="#2b2a28" font-size="14" font-weight="600" text-anchor="middle">point</text>
+<path d="M341 148 C390 148 380 60 422 60" stroke="#2b2a28" stroke-width="1.4" fill="none"/>
+<text x="428" y="65" fill="#77736a" font-size="12.5" font-weight="400" text-anchor="start">seed=1</text>
+<rect x="538" y="50" width="67" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="608" y="50" width="57" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="668" y="50" width="47" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="718" y="50" width="87" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="808" y="50" width="37" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<text x="858" y="65" fill="#3c8a4e" font-size="13" font-weight="600" text-anchor="start">ends well</text>
+<path d="M341 148 C390 148 380 112 422 112" stroke="#2b2a28" stroke-width="1.4" fill="none"/>
+<text x="428" y="117" fill="#77736a" font-size="12.5" font-weight="400" text-anchor="start">seed=2 pauses=...</text>
+<rect x="538" y="102" width="47" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="588" y="102" width="87" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="678" y="102" width="77" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="758" y="102" width="57" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="818" y="102" width="27" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<text x="858" y="117" fill="#3c8a4e" font-size="13" font-weight="600" text-anchor="start">ends well</text>
+<path d="M341 148 C390 148 380 164 422 164" stroke="#c0392b" stroke-width="2.2" fill="none"/>
+<text x="428" y="169" fill="#c0392b" font-size="12.5" font-weight="400" text-anchor="start">seed=3 pauses=...</text>
+<rect x="538" y="154" width="57" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<path d="M598 164 h26" stroke="#4a78b5" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="624" y="154" width="117" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="744" y="154" width="67" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="814" y="154" width="57" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<text x="884" y="169" fill="#c0392b" font-size="13" font-weight="600" text-anchor="start">fails</text>
+<path d="M341 148 C390 148 380 216 422 216" stroke="#2b2a28" stroke-width="1.4" fill="none"/>
+<text x="428" y="221" fill="#77736a" font-size="12.5" font-weight="400" text-anchor="start">seed=4 pauses=...</text>
+<rect x="538" y="206" width="87" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="628" y="206" width="37" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="668" y="206" width="47" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="718" y="206" width="107" height="20" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="828" y="206" width="17" height="20" rx="3" fill="#e0913a" stroke="none"/>
+<text x="858" y="221" fill="#3c8a4e" font-size="13" font-weight="600" text-anchor="start">ends well</text>
+<text x="538" y="36" fill="#2b2a28" font-size="16" font-weight="600" text-anchor="start">Every clone lives another future</text>
+<path d="M744 176 V292" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="2 3" fill="none"/>
+<circle cx="744" cy="164" r="7" fill="#c0392b" stroke="#fcfbf8" stroke-width="2"/>
+<circle cx="744" cy="300" r="8" fill="#c0392b"/>
+<path d="M752 300 C768 300 760 300 778 300" stroke="#c0392b" stroke-width="1.4" fill="none"/>
+<rect x="782" y="292" width="31" height="16" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="816" y="292" width="37" height="16" rx="3" fill="#e0913a" stroke="none"/>
+<text x="862" y="305" fill="#c0392b" font-size="12.5" font-weight="600" text-anchor="start">fails</text>
+<path d="M752 300 C768 300 760 330 778 330" stroke="#c0392b" stroke-width="1.4" fill="none"/>
+<rect x="782" y="322" width="27" height="16" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="812" y="322" width="41" height="16" rx="3" fill="#4a78b5" stroke="none"/>
+<text x="862" y="335" fill="#c0392b" font-size="12.5" font-weight="600" text-anchor="start">fails</text>
+<path d="M752 300 C768 300 760 360 778 360" stroke="#c0392b" stroke-width="1.4" fill="none"/>
+<rect x="782" y="352" width="19" height="16" rx="3" fill="#4a78b5" stroke="none"/>
+<rect x="804" y="352" width="15" height="16" rx="3" fill="#e0913a" stroke="none"/>
+<rect x="822" y="352" width="31" height="16" rx="3" fill="#4a78b5" stroke="none"/>
+<text x="862" y="365" fill="#c0392b" font-size="12.5" font-weight="600" text-anchor="start">fails</text>
+<text x="730" y="305" fill="#2b2a28" font-size="14" font-weight="600" text-anchor="end">A point inside that future.</text>
+<text x="730" y="325" fill="#77736a" font-size="13" font-weight="400" text-anchor="end">From here every other future fails</text>
+<text x="730" y="343" fill="#77736a" font-size="13" font-weight="400" text-anchor="end">too, so this is where it was decided.</text>
+<path d="M28 398 H932" stroke="#e4e0d6"/>
+<rect x="28" y="416" width="22" height="14" rx="3" fill="#4a78b5" stroke="none"/>
+<text x="58" y="428" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">one task runs</text>
+<rect x="168" y="416" width="22" height="14" rx="3" fill="#e0913a" stroke="none"/>
+<text x="198" y="428" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">another one</text>
+<path d="M298 423 h26" stroke="#4a78b5" stroke-width="2" stroke-dasharray="3 3"/>
+<text x="332" y="428" fill="#77736a" font-size="13" font-weight="400" text-anchor="start">a pause</text>
+<text x="932" y="428" fill="#2b2a28" font-size="13.5" font-weight="600" text-anchor="end">The same line gives the same run, to the last bit of memory.</text>
+</svg>

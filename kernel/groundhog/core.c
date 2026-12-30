@@ -8,7 +8,9 @@
  *
  * GH_POINT: the machine stands still in gh_read_line(), interrupts off, and
  * the host takes a point of it. Every clone continues there with the line it
- * is given. From that line on nothing but the line decides what happens.
+ * is given. From that line on nothing but the line decides what happens. A
+ * line can ask the machine to stand still once more on its way. Then the host
+ * can take a point there too, and its clones are given other lines.
  *
  * GH_DONE: the run is over, and its result goes to the host.
  */
@@ -62,27 +64,32 @@ static void jump_to(u64 moment)
 	gh.base = gh.now - moment;
 }
 
+/* A new run, that nothing has happened in. */
 static void set_defaults(void)
 {
 	gh.began = gh.now;
 	gh.until = gh.now + 600ULL * NSEC_PER_SEC;
 	gh.most_exits = 50 * 1000 * 1000;
-	gh.seed = 0;
 	gh.dice = 0;
 	gh.exits = 0;
 	gh.hash = 0;
-	gh.stop = 0;
-	gh.npauses = 0;
-	gh.pause_end = 0;
-	gh.last_pid = 0;
-	gh.streak = 0;
 	gh.logged = 0;
-	gh.followed = NULL;
-	gh.anybody_waits = false;
-	gh.moved = false;
 	gh.looked = 0;
 	gh.hash_memory = false;
 	gh.learn = false;
+}
+
+/* From now on another future. */
+static void begin_future(u64 rand)
+{
+	gh.last_pid = 0;
+	gh.streak = 0;
+	gh.followed = NULL;
+	gh.anybody_waits = false;
+	gh.moved = false;
+	hold_processor();
+	gh_order_begin();
+	gh_seed_random(rand);
 }
 
 /* pauses=<pid>.<execs>:<address>*<arrivals>+<microseconds>,... */
@@ -109,13 +116,16 @@ static int read_pauses(char *text)
 	return 0;
 }
 
-/* run seed=1 rand=2 pauses=... stop=... limit=<virtual ms> mem=1 learn=1 */
-static int read_run(char *text, u64 *rand)
+/* seed=1 rand=2 pauses=... stop=<exits> limit=<virtual ms> mem=1 learn=1 */
+static int read_future(char *text, u64 *rand)
 {
 	char *word;
 
-	set_defaults();
-	*rand = 1;
+	gh.seed = 0;
+	gh.npauses = 0;
+	gh.pause_end = 0;
+	gh.stop = 0;
+	*rand = 0;
 	while ((word = strsep(&text, " ")) != NULL) {
 		char *value = strchr(word, '=');
 		u64 number = 0;
@@ -169,10 +179,10 @@ static void print_log(char *text)
 }
 
 /*
- * Answer the host's lines. Returns when one lets the machine go on: "run"
- * before a run began, "go" after one was stopped in the middle.
+ * Answer the host's lines, until one says "run" and which future it shall be.
+ * After the run (@rand is NULL) there is no more of that.
  */
-static void obey(const char *lets_go, u64 *rand)
+static void obey(u64 *rand)
 {
 	for (;;) {
 		char *line = gh_read_line();
@@ -197,23 +207,27 @@ static void obey(const char *lets_go, u64 *rand)
 				gh_print_page(a);
 		} else if (!strcmp(line, "hello")) {
 			gh_print("@gh hello\n");
-		} else if (lets_go && !strcmp(line, lets_go)) {
-			if (!rand || !read_run(rest, rand))
-				return;
-			gh_print("@gh what?\n");
+		} else if (rand && !strcmp(line, "run") && !read_future(rest, rand)) {
+			return;
 		} else {
 			gh_print("@gh what?\n");
 		}
 	}
 }
 
-/* The run has reached the event it was asked to stop at. */
-void gh_stopped(void)
+/* The run has come to the exit that it was asked to stop at. */
+void gh_stopped(struct pt_regs *regs)
 {
-	gh_print("@gh stopped exits=%llu time=%llu trace=%016llx\n",
-		 gh.exits, gh.now - gh.began, gh.hash);
-	obey("go", NULL);
-	hold_processor();
+	u64 rand;
+
+	gh_note_stack(&gh.stack, regs);
+	gh_print("@gh stopped event=%llu time=%llu pid=%u nr=%ld comm=%s\n", gh.logged - 1,
+		 gh.now - gh.began, current->pid, (long)regs->orig_ax, current->comm);
+	gh_print_stack(&gh.stack);
+	gh_print("@gh stopped end\n");
+	obey(&rand);
+	begin_future(rand);
+	set_tsk_need_resched(current);
 }
 
 /* The run is over. The machine stays, to be asked about it. */
@@ -227,7 +241,7 @@ void gh_end(const char *why, int status, const char *text, size_t len)
 	gh_write(text, len);
 	gh_print("\n@gh end why=\"%s\" status=%d exits=%llu events=%llu time=%llu trace=%016llx memory=%016llx\n",
 		 why, status, gh.exits, gh.logged, gh.now - gh.began, gh.hash, memory);
-	obey(NULL, NULL);
+	obey(NULL);
 }
 
 /*
@@ -283,15 +297,14 @@ static long point(void)
 		return -EINVAL;
 	settle();
 	local_irq_disable();
+	set_defaults();
 	gh_print("@gh point\n");
-	obey("run", &rand);
-	hold_processor();
-	gh_order_begin();
+	obey(&rand);
+	begin_future(rand);
 	if (gh.learn)
 		gh_learn();
 	gh.running = true;
 	local_irq_enable();
-	gh_seed_random(rand);
 	return 0;
 }
 

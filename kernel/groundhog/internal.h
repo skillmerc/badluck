@@ -39,6 +39,12 @@ struct gh_spot {
 	char	file[56];
 };
 
+/* Where a task is: the address it is at, and those it will return to. */
+struct gh_stack {
+	u32	depth;
+	struct gh_spot frames[GH_FRAMES];
+};
+
 /* The last arrivals of a task at an address: see gh_arrives. */
 struct gh_arrivals {
 	u64	states[GH_STATES];
@@ -69,12 +75,11 @@ struct gh_pause {
 	u32	execs;
 	struct gh_arrivals last;
 	u32	togo;		/* 0 once it has begun, and then: */
-	u32	depth;
 	u64	event;
 	u64	time;
 	u64	over;
 	char	comm[TASK_COMM_LEN];
-	struct gh_spot stack[GH_FRAMES];
+	struct gh_stack stack;
 };
 
 /* A byte of a program that is INT3 for the moment. */
@@ -131,6 +136,7 @@ struct gh_state {
 	u64	logged;
 	char	line[GH_LINE];
 	char	out[GH_LINE];
+	struct gh_stack stack;
 } __aligned(PAGE_SIZE);
 
 extern struct gh_state gh;
@@ -191,6 +197,8 @@ void gh_deliver(struct pt_regs *regs);
 void gh_order_begin(void);
 
 /* pauses.c */
+void gh_note_stack(struct gh_stack *stack, const struct pt_regs *regs);
+void gh_print_stack(const struct gh_stack *stack);
 bool gh_arrives(struct gh_arrivals *last, const struct pt_regs *regs);
 bool gh_find_spot(struct gh_spot *spot, unsigned long ip);
 u64 gh_next_pause_end(void);
@@ -219,6 +227,6 @@ char *gh_read_line(void);
 
 /* core.c */
 void gh_end(const char *why, int status, const char *text, size_t len);
-void gh_stopped(void);
+void gh_stopped(struct pt_regs *regs);
 
 #endif

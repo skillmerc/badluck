@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from groundhog.explain import Symbols, story
+from groundhog.decide import Decision
+from groundhog.explain import Symbols, story, verdict
 from groundhog.future import Future, Pause
-from groundhog.wire import Event, Held, Spot
+from groundhog.wire import Event, Held, Moment, Spot
 
 SOURCE = """
 #include <unistd.h>
@@ -70,3 +71,13 @@ def test_a_story(tmp_path: Path) -> None:
         "3.000 ms  copy (task 107) goes on",
         "The pause 9.1:50*1+10 never began: the task did not come there so often.",
     ]
+
+
+def test_a_verdict(tmp_path: Path) -> None:
+    moment = Moment(5, 1_200_000, 106, 18, "sell", (Spot("/bin/sell", 0x60),))
+    assert list(verdict(Decision(moment, 21), Symbols(tmp_path))) == [
+        "1.200 ms  sell (task 106) comes back from pwrite64, in",
+        "    /bin/sell+0x60",
+        "From here on 40 of 40 other futures fail. One step earlier it is 21 of 40.",
+    ]
+    assert list(verdict(Decision(None, 40), Symbols(tmp_path))) == ["Before it began: 40 of 40 other futures fail too."]

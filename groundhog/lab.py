@@ -13,14 +13,15 @@ from __future__ import annotations
 import asyncio
 import gzip
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import TypeVar
 
 import virtax
 
 from .case import DEFAULT_IMAGE, Case
-from .wire import Gone, Wire
+from .future import Future
+from .wire import End, Gone, Moment, Wire
 
 T = TypeVar("T")
 
@@ -57,7 +58,19 @@ class Lab:
     async def point(self, kernel: Path, case: Case) -> virtax.Point:
         """Boot the case's machine and take a point of it at the moment where the futures begin."""
         async with self.boot(await self.disks(kernel, case), case) as machine:
-            return await self._client.machine.capture(machine, name=self._name("point"), tags=self._tags, wait=True)
+            return await self._capture(machine)
+
+    async def point_within(self, point: virtax.Point, future: Future, exits: int) -> tuple[Moment, virtax.Point]:
+        """A point inside a future: a clone lives it up to that exit from the kernel, and stands there for a new one."""
+
+        async def once() -> tuple[Moment, virtax.Point]:
+            async with self._from(point) as (machine, wire):
+                return await wire.run_to(future, exits), await self._capture(machine)
+
+        return await self._persist(once)
+
+    async def forget(self, point: virtax.Point) -> None:
+        await self._client.point.remove(point)
 
     async def disks(self, kernel: Path, case: Case) -> Disks:
         """The disks that every machine of the case gets copies of. A small helper machine fills them."""
@@ -103,12 +116,14 @@ class Lab:
     @asynccontextmanager
     async def clone(self, point: virtax.Point) -> AsyncIterator[Wire]:
         """A new machine that stands at the point and waits to be told its future."""
+        async with self._from(point) as (_, wire):
+            yield wire
 
+    def _from(self, point: virtax.Point) -> AbstractAsyncContextManager[tuple[virtax.Placed, Wire]]:
         def start(disk: virtax.DiskId) -> virtax.FromPoint:
             return virtax.FromPoint(point=point.id, disk=disk)
 
-        async with self._machine("clone", {disk.name: disk.disk for disk in point.disks}, start) as (_, wire):
-            yield wire
+        return self._machine("clone", {disk.name: disk.disk for disk in point.disks}, start)
 
     @asynccontextmanager
     async def _machine(
@@ -137,17 +152,30 @@ class Lab:
         finally:
             await self._drop(machine)
 
+    async def live(self, point: virtax.Point, future: Future) -> End:
+        """How this future of the point ends."""
+        return await self.with_clone(point, lambda wire: wire.run(future))
+
     async def with_clone(self, point: virtax.Point, use: Callable[[Wire], Awaitable[T]]) -> T:
         """Give a clone to `use`. Should virtax lose it on the way, another takes its place: they are all the same."""
+
+        async def once() -> T:
+            async with self.clone(point) as wire:
+                return await use(wire)
+
+        return await self._persist(once)
+
+    async def _persist(self, do: Callable[[], Awaitable[T]]) -> T:
         for wait in _WAITS:
             try:
-                async with self.clone(point) as wire:
-                    return await use(wire)
+                return await do()
             except (virtax.VirtaxError, Gone):
                 self.lost += 1
                 await asyncio.sleep(wait)
-        async with self.clone(point) as wire:
-            return await use(wire)
+        return await do()
+
+    async def _capture(self, machine: virtax.Placed) -> virtax.Point:
+        return await self._client.machine.capture(machine, name=self._name("point"), tags=self._tags, wait=True)
 
     async def clean(self, *, everything: bool = False) -> None:
         """Remove all that this lab made, or all that any lab ever made."""

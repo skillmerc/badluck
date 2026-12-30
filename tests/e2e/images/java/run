@@ -1,7 +1,7 @@
 #!/bin/sh
 # Java with four threads, a compiler that works in the background and a garbage
 # collector.
-export PATH=/opt/java/openjdk/bin:$PATH
+export PATH="/opt/java/openjdk/bin:$PATH"
 javac Work.java
 point
 java -Xmx256m Work

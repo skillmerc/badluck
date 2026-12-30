@@ -31,8 +31,8 @@ def test_what_lessons_teach() -> None:
         return Place(100, 2, address, call, seen, contested, Spot("/groundhog/x", address), "x")
 
     fcntl, getpid, memory = 72, 39, -1
-    first = End("done", 0, 9, 5_000_000, "0" * 16, "0" * 16, "")
-    second = End("done", 0, 9, 7_000_000, "1" * 16, "0" * 16, "")
+    first = End("done", 0, 9, 9, 5_000_000, "0" * 16, "0" * 16, "")
+    second = End("done", 0, 9, 9, 7_000_000, "1" * 16, "0" * 16, "")
     terrain = Terrain.of(
         [
             (first, [place(fcntl, 3, 1), place(getpid, 9, 9, 0x50), place(memory, 2, 0, 0x60)]),

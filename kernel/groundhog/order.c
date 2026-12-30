@@ -73,7 +73,7 @@ void gh_exit(struct pt_regs *regs)
 		gh_count_place(regs, regs->orig_ax);
 
 	if (gh.exits == gh.stop)
-		gh_stopped();
+		gh_stopped(regs);
 	if (gh.now > gh.until || gh.exits > gh.most_exits)
 		gh_end("out of time", -1, NULL, 0);
 

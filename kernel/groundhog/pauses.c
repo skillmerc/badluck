@@ -170,20 +170,28 @@ bool gh_find_spot(struct gh_spot *spot, unsigned long ip)
 }
 
 /*
- * The call stack. It is followed by frame pointers, so it is as good as the
- * program was built.
+ * The call stack of the running task. It is followed by frame pointers, so it
+ * is as good as the program was built.
  */
-static void note_stack(struct gh_pause *pause, struct pt_regs *regs)
+void gh_note_stack(struct gh_stack *stack, const struct pt_regs *regs)
 {
 	unsigned long bp = regs->bp, next[2];
 
-	gh_find_spot(&pause->stack[0], pause->ip);
-	pause->depth = 1;
-	while (pause->depth < GH_FRAMES &&
+	gh_find_spot(&stack->frames[0], regs->ip);
+	stack->depth = 1;
+	while (stack->depth < GH_FRAMES &&
 	       !copy_from_user_nofault(next, (void __user *)bp, sizeof(next)) && next[0] > bp) {
-		pause->depth += gh_find_spot(&pause->stack[pause->depth], next[1]);
+		stack->depth += gh_find_spot(&stack->frames[stack->depth], next[1]);
 		bp = next[0];
 	}
+}
+
+void gh_print_stack(const struct gh_stack *stack)
+{
+	int i;
+
+	for (i = 0; i < stack->depth; i++)
+		gh_print("@gh frame %llx %s\n", stack->frames[i].offset, stack->frames[i].file);
 }
 
 /* Is @p held at the moment? */
@@ -218,7 +226,7 @@ static void begin_pause(struct gh_pause *pause, struct pt_regs *regs)
 	pause->time = gh.now - gh.began;
 	pause->over = gh.now + pause->length;
 	strscpy(pause->comm, current->comm, sizeof(pause->comm));
-	note_stack(pause, regs);
+	gh_note_stack(&pause->stack, regs);
 	gh_note(GH_PAUSE, pause->ip, pause->length, 0);
 	gh.pause_end = gh_next_pause_end();
 	set_tsk_need_resched(current);
@@ -279,15 +287,14 @@ bool gh_trapped(struct pt_regs *regs)
 
 void gh_print_pauses(void)
 {
-	int i, j;
+	int i;
 
 	for (i = 0; i < gh.npauses; i++) {
 		struct gh_pause *pause = &gh.pauses[i];
 
 		gh_print("@gh pause %d togo=%u event=%llu time=%llu comm=%s\n",
 			 i, pause->togo, pause->event, pause->time, pause->comm);
-		for (j = 0; j < pause->depth; j++)
-			gh_print("@gh frame %llx %s\n", pause->stack[j].offset, pause->stack[j].file);
+		gh_print_stack(&pause->stack);
 	}
 	gh_print("@gh pauses end\n");
 }

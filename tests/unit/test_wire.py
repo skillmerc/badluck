@@ -6,7 +6,7 @@ import pytest
 import virtax
 
 from groundhog.future import Future
-from groundhog.wire import End, Event, Held, Place, Silent, Spot, Wire
+from groundhog.wire import End, Event, Held, Moment, Place, Silent, Spot, Wire
 
 T = TypeVar("T")
 
@@ -49,9 +49,19 @@ def ask(answer: bytes, question: Callable[[Wire], Awaitable[T]], size: int = 7) 
 def test_a_run_is_read_to_its_end(size: int) -> None:
     end, asked = ask(RUN, lambda wire: wire.run(Future(3, 4), learn=True), size)
     assert asked == b"run seed=3 rand=4 learn=1\n"
-    assert end == End("done", 1, 1633, 29852824, "561fe4cbf01f3899", "00000000000000ff", "wal\nok, 110 sold")
+    assert end == End("done", 1, 985, 1633, 29852824, "561fe4cbf01f3899", "00000000000000ff", "wal\nok, 110 sold")
     assert not end.good
     assert str(end) == "exit status 1: ok, 110 sold"
+
+
+def test_a_run_that_is_stopped_on_its_way() -> None:
+    answer = (
+        b"@gh stopped event=474 time=8185942 pid=107 nr=18 comm=my shop\n@gh frame b1b5c /groundhog/sqlite3\n"
+        b"@gh stopped end\n"
+    )
+    moment, asked = ask(answer, lambda wire: wire.run_to(Future(3, 4), 99))
+    assert asked == b"run seed=3 rand=4 stop=99\n"
+    assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/groundhog/sqlite3", 0xB1B5C),))
 
 
 def test_places() -> None:

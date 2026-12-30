@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Protocol
 
 import virtax
@@ -37,6 +38,7 @@ class End:
 
     why: str
     status: int
+    exits: int
     events: int
     nanos: int
     trace: str
@@ -96,6 +98,18 @@ class Held:
     stack: tuple[Spot, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Moment:
+    """Where a run was stopped: a task has just made a system call or a fault, and is on its way out of the kernel."""
+
+    event: int
+    nanos: int
+    pid: int
+    call: int
+    program: str
+    stack: tuple[Spot, ...]
+
+
 class Console(Protocol):
     """The part of virtax's console stream that is used here."""
 
@@ -122,6 +136,15 @@ class Wire:
         """Let the machine live this future to its end."""
         return self._end(await self._ask(f"run {future}" + " learn=1" * learn + " mem=1" * memory, "@gh end "))
 
+    async def run_to(self, future: Future, exits: int) -> Moment:
+        """Live a future up to the moment where the kernel is left for the `exits`-th time, and stand still there.
+
+        The machine can then be told to `run` once more, and goes on from there into that other future."""
+        lines = await self._ask(f"run {future} stop={exits}", "@gh stopped end")
+        first = next(number for number, line in enumerate(lines) if line.startswith("@gh stopped "))
+        event, nanos, pid, call, program = (word.partition("=")[2] for word in lines[first].split(" ", 6)[2:])
+        return Moment(int(event), int(nanos), int(pid), int(call), program, _stack(lines[first + 1 : -1]))
+
     async def places(self) -> list[Place]:
         """After a run with learn: where tasks met."""
         found = []
@@ -145,16 +168,12 @@ class Wire:
 
     async def held(self) -> list[Held]:
         """After a run: what became of each pause of its future."""
-        found: list[Held] = []
-        for line in await self._ask("pauses", "@gh pauses end"):
-            words = line.split(" ", 6)
-            if words[1] == "pause":
-                event, nanos, program = (word.partition("=")[2] for word in words[4:7])
-                found.append(Held(int(event), int(nanos), program, ()))
-            elif words[1] == "frame":
-                last = found[-1]
-                spot = Spot(words[3], int(words[2], 16))
-                found[-1] = Held(last.event, last.nanos, last.program, (*last.stack, spot))
+        lines = await self._ask("pauses", "@gh pauses end")
+        begins = [number for number, line in enumerate(lines) if line.startswith("@gh pause ")]
+        found = []
+        for begin, end in pairwise([*begins, len(lines) - 1]):
+            event, nanos, program = (word.partition("=")[2] for word in lines[begin].split(" ", 6)[4:])
+            found.append(Held(int(event), int(nanos), program, _stack(lines[begin + 1 : end])))
         return found
 
     @staticmethod
@@ -164,7 +183,7 @@ class Wire:
             raise ValueError(f"not an end: {lines[-1]!r}")
         begins = max((number for number, line in enumerate(lines) if line.startswith("@gh text ")), default=-1)
         text = "\n".join(lines[begins + 1 : -1]).strip()
-        numbers = (int(end["events"]), int(end["time"]))
+        numbers = (int(end["exits"]), int(end["events"]), int(end["time"]))
         return End(end["why"], int(end["status"]), *numbers, end["trace"], end["memory"], text)
 
     async def _list(self, question: str, kind: str, words: int) -> list[list[str]]:
@@ -197,3 +216,9 @@ class Wire:
             self._rest += (await anext(self._chunks)).bytes
         line, _, self._rest = self._rest.partition(b"\n")
         return line.decode(errors="replace").rstrip("\r")
+
+
+def _stack(lines: Sequence[str]) -> tuple[Spot, ...]:
+    """What `@gh frame <offset> <file>` lines say."""
+    frames = (line.split(" ", 3)[2:] for line in lines)
+    return tuple(Spot(file, int(offset, 16)) for offset, file in frames)

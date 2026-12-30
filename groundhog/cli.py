@@ -14,7 +14,8 @@ from pathlib import Path
 import virtax
 
 from .case import Case
-from .explain import Symbols, explain
+from .decide import decide
+from .explain import Symbols, explain, verdict
 from .future import Future
 from .hunt import Found, Hunt
 from .kernel import boot_disk
@@ -40,13 +41,9 @@ async def _lab_at_point(args: argparse.Namespace) -> AsyncIterator[tuple[Lab, Ca
             await lab.clean()
 
 
-async def _live(lab: Lab, point: virtax.Point, future: Future) -> End:
-    return await lab.with_clone(point, lambda wire: wire.run(future))
-
-
 async def _again(lab: Lab, point: virtax.Point, future: Future, times: int, workers: int) -> Counter[End]:
     """Live one future many times and count the different ends. There should be one."""
-    clones = (_live(lab, point, future) for _ in range(times))
+    clones = (lab.live(point, future) for _ in range(times))
     return Counter([end async for end in at_a_time(workers, clones)])
 
 
@@ -55,9 +52,13 @@ def _report(ends: Counter[End]) -> None:
         print(f"{times} of {ends.total()} clones: {end}, trace {end.trace}")
 
 
-async def _explain(lab: Lab, case: Case, point: virtax.Point, future: Future) -> None:
-    for line in await lab.with_clone(point, lambda wire: explain(wire, future, Symbols(case.directory))):
-        print(line)
+async def _explain(lab: Lab, case: Case, point: virtax.Point, future: Future, workers: int) -> None:
+    symbols = Symbols(case.directory)
+    end, told = await lab.with_clone(point, lambda wire: explain(wire, future, symbols))
+    print("\n".join(told), flush=True)
+    if not end.good:
+        print("\nWhen is it decided? From moments inside this future clones go on into others ...", flush=True)
+        print("\n".join(verdict(await decide(lab, point, future, end.exits, workers), symbols)))
 
 
 async def _hunt(args: argparse.Namespace) -> int:
@@ -80,13 +81,13 @@ async def _hunt(args: argparse.Namespace) -> int:
             return 0
 
         async def fails(future: Future) -> bool:
-            return not (await _live(lab, point, future)).good
+            return not (await lab.live(point, future)).good
 
         small = await shrink(first.future, fails)
         print(f"\nThe smallest future that still fails:\n  {small}", flush=True)
         _report(await _again(lab, point, small, args.times, args.workers))
         print()
-        await _explain(lab, case, point, small)
+        await _explain(lab, case, point, small, args.workers)
         return _FAILS
 
 
@@ -124,7 +125,7 @@ async def _replay(args: argparse.Namespace) -> int:
 
 async def _tell(args: argparse.Namespace) -> int:
     async with _lab_at_point(args) as (lab, case, point):
-        await _explain(lab, case, point, args.future)
+        await _explain(lab, case, point, args.future, args.workers)
     return 0
 
 
@@ -166,7 +167,11 @@ def _parser() -> argparse.ArgumentParser:
     on_a_case(one, 10)
     one.add_argument("future", type=Future.parse, help="the line that 'hunt' printed")
 
-    one = command("explain", _tell, "Tell where the tasks of one future were held, and what the others did meanwhile.")
+    one = command(
+        "explain",
+        _tell,
+        "Tell where the tasks of one future were held, what the others did meanwhile, and when it was too late.",
+    )
     on_a_case(one, 1)
     one.add_argument("future", type=Future.parse, help="the line that 'hunt' printed")
 

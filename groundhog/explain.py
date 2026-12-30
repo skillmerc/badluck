@@ -10,8 +10,9 @@ from itertools import groupby
 from pathlib import Path
 
 from .calls import name_of
+from .decide import OTHERS, Decision
 from .future import Future
-from .wire import Event, Held, Spot, Wire
+from .wire import End, Event, Held, Spot, Wire
 
 _HOME = "/groundhog/"  # where a case's files are in the machine
 
@@ -56,6 +57,12 @@ class Symbols:
         pairs = zip(said[::2], said[1::2], strict=True)
         return [f"{name}  {line.split(' ')[0]}" if name != "??" else plain for name, line in pairs]
 
+    def stack(self, spots: Iterable[Spot]) -> Iterator[str]:
+        """The lines of a call stack."""
+        for depth, spot in enumerate(spots):
+            for line in self.lines(spot, returns=depth > 0):
+                yield f"    {line}"
+
 
 def _millis(nanos: int) -> str:
     return f"{nanos / 1e6:.3f} ms"
@@ -67,9 +74,9 @@ def _work(events: Iterable[Event]) -> str:
     return ", ".join(name if times == 1 else f"{name} x {times}" for name, times in calls.items())
 
 
-async def explain(wire: Wire, future: Future, symbols: Symbols) -> list[str]:
+async def explain(wire: Wire, future: Future, symbols: Symbols) -> tuple[End, list[str]]:
     """Let a clone live a future, ask it what happened during the pauses, and tell that."""
-    await wire.run(future)
+    end = await wire.run(future)
     held = await wire.held()
     spans = [
         (what.event, what.nanos + pause.micros * 1000)
@@ -77,7 +84,7 @@ async def explain(wire: Wire, future: Future, symbols: Symbols) -> list[str]:
         if what.stack
     ]
     events = await wire.events(min(first for first, _ in spans), max(until for _, until in spans)) if spans else []
-    return list(story(future, held, events, symbols))
+    return end, list(story(future, held, events, symbols))
 
 
 def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols: Symbols) -> Iterator[str]:
@@ -88,9 +95,7 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
     for pause, what in began:
         who = f"{what.program} (task {pause.pid})"
         yield f"{_millis(what.nanos)}  {who} loses the processor for {pause.micros / 1000:g} ms, in"
-        for depth, spot in enumerate(what.stack):
-            for line in symbols.lines(spot, returns=depth > 0):
-                yield f"    {line}"
+        yield from symbols.stack(what.stack)
         until = what.nanos + pause.micros * 1000
         during = [e for e in events if what.nanos <= e.nanos <= until and e.pid not in (0, pause.pid)]
         for pid, group in groupby(during, key=lambda event: event.pid):
@@ -101,3 +106,15 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
     for pause, what in zip(future.pauses, held, strict=True):
         if not what.stack:
             yield f"The pause {pause} never began: the task did not come there so often."
+
+
+def verdict(decision: Decision, symbols: Symbols) -> Iterator[str]:
+    """The moment at which it was decided that a future fails."""
+    moment = decision.moment
+    if not moment:
+        yield f"Before it began: {OTHERS} of {OTHERS} other futures fail too."
+        return
+    what = name_of(moment.call) if moment.call >= 0 else "a trap"
+    yield f"{_millis(moment.nanos)}  {moment.program} (task {moment.pid}) comes back from {what}, in"
+    yield from symbols.stack(moment.stack)
+    yield f"From here on {OTHERS} of {OTHERS} other futures fail. One step earlier it is {decision.before} of {OTHERS}."
