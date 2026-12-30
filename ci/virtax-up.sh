@@ -10,8 +10,9 @@ release=${VIRTAX_RELEASE:-latest}  # or a number, as 0.1.27
 
 [ -e /dev/kvm ] || { echo "no /dev/kvm on this machine" >&2; exit 1; }
 
-# The server's own card and address: the way out.
+# The server's own card and address: the way out, unless told otherwise.
 read -r card address < <(ip -o route get 1.1.1.1 | sed -E 's/.* dev ([^ ]+).* src ([^ ]+).*/\1 \2/')
+card=${VIRTAX_CARD:-$card} address=${VIRTAX_ADDRESS:-$address}
 
 # SSH to this machine with a key made here, and sudo without a question.
 if ! ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$USER@$address" 'sudo -n true' 2>/dev/null; then

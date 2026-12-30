@@ -1,4 +1,6 @@
-"""How long a future takes, and what a point saves. Usage: timings.py <case> <boot disk> <futures> <boots>"""
+"""How long a future takes, and what a point saves. Usage: timings.py <case> <boot disk> <futures> <boots>
+
+For an empty boot disk it takes the released one."""
 
 import asyncio
 import os
@@ -11,6 +13,7 @@ import virtax
 
 from badluck.case import Case
 from badluck.future import Future
+from badluck.kernel import boot_disk
 from badluck.lab import Lab
 from badluck.pool import at_a_time
 
@@ -70,4 +73,4 @@ async def measure(lab: Lab, case: Case, kernel: Path, futures: int, boots: int) 
 
 if __name__ == "__main__":
     _, directory, disk, count, boot_count = sys.argv
-    asyncio.run(main(Case.load(Path(directory)), Path(disk), int(count), int(boot_count)))
+    asyncio.run(main(Case.load(Path(directory)), boot_disk(Path(disk) if disk else None), int(count), int(boot_count)))
