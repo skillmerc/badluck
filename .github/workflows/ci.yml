@@ -36,7 +36,7 @@ jobs:
       - run: pytest tests/e2e -v --durations 0 -k "not images"
       - name: What virtax has to say
         if: failure()
-        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -v 'frozen layer' | tail -n 200
+        run: sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' WARN|ERROR' | grep -v 'frozen layer' | tail -n 200
 
   images:
     name: images, machine ${{ matrix.machine }}
@@ -56,7 +56,7 @@ jobs:
       - run: pytest tests/e2e -v --durations 0 -k images -rP
       - name: What virtax has to say
         if: failure()
-        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -v 'frozen layer' | tail -n 200
+        run: sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' WARN|ERROR' | grep -v 'frozen layer' | tail -n 200
       - uses: actions/upload-artifact@v4
         with:
           name: seen-${{ matrix.machine }}

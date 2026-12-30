@@ -56,7 +56,7 @@ jobs:
         if: ${{ !matrix.bug }}
         run: grep ', 0 failed\.$' found
       - name: What virtax says about clones that it lost
-        run: sudo journalctl -u 'virtax-*' -p warning --no-pager -o cat | grep -i 'vmm' | grep -v 'frozen layer' | tail -n 50 || true
+        run: sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' WARN|ERROR' | grep -i 'vmm' | grep -v 'frozen layer' | tail -n 50 || true
 
   boots:
     name: new machines, ${{ matrix.example }}, on machine ${{ matrix.machine }}
