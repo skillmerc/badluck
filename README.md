@@ -5,6 +5,8 @@ that moment in a whole Linux machine, and gives it to you as one line of text. T
 AMD and on Intel, as often as you like. It is built on [virtax](https://github.com/boxd-sh/virtax): one point of a
 running machine, and a clone of it for every future.
 
+**Watch three hunts in two minutes: [skillmerc.com/badluck](https://skillmerc.com/badluck/)**
+
 For example, a shop keeps its books in SQLite 3.51.2. One program sells. Another copies the write-ahead log into the
 database now and then. Once in a very long while, sales that were committed are gone, and SQLite says that the database
 is fine.
@@ -22,12 +24,12 @@ This is the first of the 8. Paste it on a machine that can reach a
 git clone -q https://github.com/skillmerc/badluck && cd badluck
 python3 -m venv .venv && .venv/bin/pip install -q .
 examples/sqlite-wal-reset/get
-.venv/bin/badluck replay examples/sqlite-wal-reset "seed=801 rand=801 pauses=114.3:4b1b5c~110f*5+817" --times 100
+.venv/bin/badluck replay examples/sqlite-wal-reset "seed=1004 rand=1004 pauses=111.3:4b1b5c~110f*8+2631" --times 100
 ```
 
 ```text
 One machine boots sqlite-wal-reset up to its point ...
-100 of 100 clones: exit status 1: sold: 80, trace ff4d61eebff6b4d2
+100 of 100 clones: exit status 1: sold: 90, trace 5037247c2566448c
 ```
 
 120 were sold. The trace is a hash over every system call and page fault of every program in the machine, and over the
@@ -45,18 +47,21 @@ same number on your machine.
 | the test | what fails | the first future that does |
 |---|---|---|
 | [a shop with SQLite](examples/sqlite-wal-reset/run) | [SQLite](https://sqlite.org/wal.html#walresetbug), from 2010 to March 2026, loses sales that were committed | 801, after 56 s |
+| [two clerks with Postgres](examples/postgres-serializable/run) | [Postgres](https://www.postgresql.org/docs/release/18.6/), from 2011 to August 2026, lets two `SERIALIZABLE` transactions through that are in conflict, and two invoices have the number 1 | 351, after 115 s |
 | [a thread pool by the book](examples/glibc-lost-wakeup/pool.c) | [glibc 2.40](https://sourceware.org/bugzilla/show_bug.cgi?id=25847) loses a `pthread_cond_signal`, and the pool hangs | 3536, after 248 s |
 | [a lock in a shell script](examples/mkdir-lock/run) | [`mkdir`](https://github.com/uutils/coreutils/issues/16344) of Ubuntu 26.04 tells two programs that they made the same directory, so both are in | 547, after 46 s |
 | [two jobs of a parallel make](examples/parallel-install/run) | [`install -D`](https://bugs.launchpad.net/ubuntu/+source/rust-coreutils/+bug/2151166) of Ubuntu 26.04, "cannot create directory" | 111, after 18 s |
 
-The first two we knew, and wrote tests in which they could happen. The other two we did not. They came out of a few
+The first three we knew, and wrote tests in which they could happen. The other two we did not. They came out of a few
 lines of shell, and when we looked them up, others had met them this year: the second one
 [broke builds of Ubuntu's own kernel](https://patchwork.ozlabs.org/project/ubuntu-kernel/cover/178844239093.1086267.6421525167689570347@ecanepa-zbook.public/).
-Ubuntu 26.04 still has both as of December 2026. These two are not rare: in a loop, one run in 405 and one in 535 fails.
-What a loop does not give you is the same failure again, and the reason.
+Ubuntu 26.04 still has both as of December 2026.
 
 The pool in a loop, 30 minutes on each of 8 machines: 5,602,748 runs, and not one hangs. With badluck it is 3 in 16,894
-futures, and with glibc 2.41 none in 19,333.
+futures, and with glibc 2.41 none in 19,333. The last two are not rare: in a loop, one run in 405 and one in 535 fails.
+Nor is the one in Postgres, once you know that the table has to be empty: [a loop](bench/postgres_loop.py) that starts
+from there again and again hits it once in @@PGLOOP@@ rounds. What a loop does not give you is the same failure again, and
+the reason.
 
 SQLite's bug can be made less rare as well. Give the loop a shop in which much more happens at a time, and it hits it
 about once in 35,000 runs. Then you have a broken database, nothing that tells you what happened, and the next run is
@@ -70,25 +75,25 @@ hypervisor of their own that is the same every time. badluck wants to be that fo
 ## It tells you why
 
 ```sh
-.venv/bin/badluck explain examples/sqlite-wal-reset "seed=801 rand=801 pauses=114.3:4b1b5c~110f*5+817"
+.venv/bin/badluck explain examples/sqlite-wal-reset "seed=1004 rand=1004 pauses=111.3:4b1b5c~110f*8+2631"
 ```
 
 ```text
-18.720 ms  sqlite3 (task 114) loses the processor for 0.817 ms, in
+22.039 ms  sqlite3 (task 111) loses the processor for 2.631 ms, in
     walCheckpoint  sqlite3.c:68972
     sqlite3WalCheckpoint  sqlite3.c:71127
     ...
-18.805 ms  sqlite3 (task 113): write, fcntl x 8, pwrite64 x 11, fsync x 2, clock_nanosleep
-19.537 ms  sqlite3 (task 114) goes on
+24.131 ms  sqlite3 (task 110): write, fcntl x 8, pwrite64 x 11, fsync x 2, clock_nanosleep
+24.670 ms  sqlite3 (task 111) goes on
 
 When is it decided? From moments inside this future clones go on into others ...
-19.535 ms  sqlite3 (task 113) comes back from fcntl, in
+24.621 ms  sqlite3 (task 110) comes back from fcntl, in
     ...
     sqlite3WalEndReadTransaction  sqlite3.c:70248
     ...
     sqlite3BtreeCommitPhaseTwo  sqlite3.c:76834
     ...
-From here on 40 of 40 other futures fail. One step earlier it is 19 of 40.
+From here on 40 of 40 other futures fail. One step earlier it is 20 of 40.
 ```
 
 Line 68972 is `if( pInfo->nBackfill<pWal->hdr.mxFrame )`. The program that copies knows how long the log was, and is
@@ -96,27 +101,40 @@ about to look how much of it has been copied. Here it loses the processor. The o
 starts the log again from the beginning, and commits a sale. Then the first one goes on with the old length, and notes
 that the log is copied up to there. The sale in the new log is not, and nobody will look at it again.
 
-In the pool it is line 539 of `pthread_cond_wait.c`, and one pause of 61 microseconds:
+Postgres has a process for every client, and all of them share memory. That makes no difference. Two clerks write
+invoices. Each looks for the highest number and takes the next one, in a `SERIALIZABLE` transaction. Postgres promises
+that it comes out as if one had waited for the other, or that one of them gets an error. In future 409 neither happens,
+and two invoices have the number 1:
 
 ```sh
-examples/glibc-lost-wakeup/get
-.venv/bin/badluck explain examples/glibc-lost-wakeup "seed=3536 rand=3536 pauses=112.3:40b4e0~5ea7*18+61"
+examples/postgres-serializable/get
+.venv/bin/badluck explain examples/postgres-serializable "seed=409 rand=409 pauses=141.5:555555a557e9~aa8f*1+66"
 ```
 
 ```text
-0.985 ms  pool (task 112) loses the processor for 0.061 ms, in
-    __atomic_wide_counter_load_relaxed  atomic_wide_counter.h:30
-    __condvar_load_g1_start_relaxed  pthread_cond_common.c:46
-    __pthread_cond_wait_common  pthread_cond_wait.c:539
-    ___pthread_cond_wait  pthread_cond_wait.c:618
-    work  pool.c:23
+0.150 ms  postgres (task 141) loses the processor for 0.066 ms, in
+    dlist_push_tail  ilist.h:371
+    CreatePredicateLock  predicate.c:2499
     ...
+    PredicateLockRelation  predicate.c:2586
+    _bt_endpoint  nbtsearch.c:2720
+    ...
+0.179 ms  postgres (task 139): recvfrom, gettimeofday x 2, lseek x 2, brk, futex
+...
+0.216 ms  postgres (task 141) goes on
 ```
 
-There a worker has just taken a signal, and looks whether it may have been meant for another one. While it is held, the
-others go on, and the answer becomes yes. What glibc then does to make up for it loses a wakeup. This was reported in
-April 2020 and [fixed](https://github.com/bminor/glibc/commit/1db84775f831a1494993ce9c118deaf9537cc50a) in glibc 2.41,
-in January 2025.
+It has just looked into the index and found it empty. At
+[line 2720](https://github.com/postgres/postgres/blob/REL_18_4/src/backend/access/nbtree/nbtsearch.c#L2712-L2720) it
+notes that this transaction has read all of it, so that nobody can write there unseen. While it does so it loses the
+processor, for 66 microseconds. The other clerk finds no note yet, and writes. This was so
+[since 2011](https://github.com/postgres/postgres/blob/REL9_1_0/src/backend/access/nbtree/nbtsearch.c#L1439-L1447).
+[The fix](https://github.com/postgres/postgres/commit/d560e730e) came with Postgres 18.6, right behind that line: when
+the note is made, look into the index again.
+
+In the pool it is one pause of 61 microseconds at line 539 of `pthread_cond_wait.c`, where a worker has taken a signal
+and looks whether it was meant for another one. This was reported in April 2020 and
+[fixed](https://github.com/bminor/glibc/commit/1db84775f831a1494993ce9c118deaf9537cc50a) in glibc 2.41, in January 2025.
 
 ## Your own test
 
@@ -163,7 +181,7 @@ And these are the commands:
 ![One machine boots once. From its point every clone lives another future. One fails, and from a point inside it badluck finds out when that was decided.](docs/futures.svg)
 
 **A machine that nothing gets into.** badluck brings its own guest kernel: Linux 6.18 with 2,400 lines of ours in
-[`kernel/badluck`](kernel/badluck) and [200 lines](kernel/hooks.patch) that call them. virtax boots it as a plain `efi`
+[`kernel/badluck`](kernel/badluck) and [270 lines](kernel/hooks.patch) that call them. virtax boots it as a plain `efi`
 machine. Before the first program starts, it stops to listen: no interrupt from outside gets in any more. From then on
 its clock moves only when a program enters or leaves the kernel. The disk is ready when the seed says so, random numbers
 follow from the seed, and which task runs is up to us. Nothing in virtax or in KVM is changed, and nothing in your
@@ -210,6 +228,7 @@ is the line of your program to look at.
 | The processor can stop after a single instruction. In a nested machine that means a trip to the hypervisor each time. | We decode the instruction and put the trap where it leads. |
 | When virtax wakes a machine, it rings for every device. That waits behind the interrupt mask, and on AMD each move of the mask is then a trip to the hypervisor, two for each system call. | It is let in once and ignored. 400,000 system calls went from 6.3 s to 0.1 s. |
 | A file system that was made outside is a little different each time. | The machine makes it after it was sealed, from an archive. |
+| Linux does work of its own, and how far it is with that when the machine is sealed depends on the boot. In one boot of four it started a thread more, and every program after that had another number. In one of ten it drew a random number later, and every program had another one. | Its threads get their process numbers and their random numbers elsewhere, each pool of them begins with two, and `/proc` does not show them. |
 | A pause names a task by its number. After a fork or an exec, or in another order, that could be anybody. | It names the program too, and has a sum of its code. Anybody else passes by. |
 | A program that waits comes by the same address again and again. How often is up to the real world. | An arrival with the same registers and nothing new in between does not count. |
 | virtax loses a clone, or a worker restarts. | All clones are the same, so another one takes its place. |
@@ -221,6 +240,8 @@ is the line of your program to look at.
 runs the [end to end tests](tests/e2e/test_virtax.py) there.
 
 - 40 clones with the same line are the same to the last bit of their memory. The hash is over all of it.
+- 40 machines boot, always some at a time, and live the same future. They have to agree on every step, and on every file
+  in `/proc` but five. Those count what Linux does for itself: interrupts, softirqs, timers, disk requests and turns.
 - Postgres 18, Redis 8, Node 24, Python 3.14, Java 25 and Caddy, as their makers publish them, boot, set themselves up
   and live two futures on each of six machines. A job then compares the traces. CI does not choose the processors. In
   [this run](https://github.com/skillmerc/badluck/actions/runs/52751923684) it had three EPYC 7763, two EPYC 9V74 and a
@@ -252,11 +273,12 @@ first day, and it is as gone as this kind of failure is.
 
 - There is one virtual processor. A failure that needs two to be in the middle of something at the same time is only
   found if one of them can be paused there instead. What a processor does with its store buffer is not modelled.
-- A hunt that finds nothing proves nothing. The pool with glibc 2.41 and SQLite 3.51.3 are fine in thousands of futures.
-  That is all it says.
+- A hunt that finds nothing proves nothing. SQLite 3.51.3, Postgres 18.6 and the pool with glibc 2.41 are fine in
+  thousands of futures. That is all it says.
 - It needs thousands of futures, so a test should be over in less than a second.
 - It runs on x86-64 with AVX2, on AMD and Intel. There is no arm64 yet. All of the numbers here are from GitHub's
   machines, where virtax is nested. We had no bare metal to try it on.
+- A new boot can leave a few pages more or less of memory free. A program that decides by that number can part there.
 - A program that uses `RDRAND` without asking `CPUID` whether it is there gets real chance.
 - A machine has no network but `localhost`. What the test needs has to be inside.
 - A program that computes for 25 seconds without a system call is reported as "busy for ever".
