@@ -25,6 +25,10 @@ jobs:
         run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
       - name: Do what the README says
         run: ci/show.sh python3 -u ci/readme.py README.md
+        env: # what it clones is this very commit
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/skillmerc/badluck
       - name: Find, shrink, replay and explain a small failure
         run: |
           python3 -m venv ~/venv && ~/venv/bin/pip install -q .
