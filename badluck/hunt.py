@@ -18,6 +18,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import takewhile
+from math import log
 
 import virtax
 
@@ -29,7 +30,7 @@ from .wire import End, Lesson, Place, Wire
 
 _LESSONS = 8  # the first futures have no pauses and learn where to put some
 _MOST_PAUSES = 6
-_LONGEST = 3  # the longest pause is a third of a run, and half of them are not shorter than ...
+_LONGEST = 3  # the longest pause is a third of a run, and at least half of them are not shorter than ...
 _SPREAD = 33  # ... a hundredth of it. The others are anything between that and ...
 _SHORTEST = 5.0  # ... so many microseconds. A test may wait for seconds, and what goes wrong in it takes one of them.
 _TAKE_TURNS = 4  # one future in so many
@@ -77,9 +78,10 @@ class Found:
 
 def _length(terrain: Terrain, draw: Callable[[], float]) -> int:
     """How long a pause takes, in microseconds. Each order of magnitude is as likely as another."""
-    longest = terrain.nanos / 1000 / _LONGEST
+    longest = max(1.0, terrain.nanos / 1000 / _LONGEST)
     long = longest / _SPREAD
-    if draw() < 0.5 or long <= _SHORTEST:
+    short = min(0.5, log(long / _SHORTEST) / log(longest / _SHORTEST)) if long > _SHORTEST else 0.0
+    if draw() >= short:
         return max(1, int(longest * _SPREAD ** -draw()))
     return int(_SHORTEST * (long / _SHORTEST) ** draw())
 
