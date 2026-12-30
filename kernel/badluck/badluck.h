@@ -22,6 +22,16 @@ void bl_timer_at(u64 tsc);
 void bl_disk_submitted(struct virtqueue *vq);
 void bl_idle(void);
 
+/* kernel/pid.c: the numbers of the threads that a sealed machine's kernel starts for itself */
+#define BL_KERNEL_PID	30000
+
+/* kernel/fork.c and exit.c: programs are told how many tasks there are, but not of the kernel's own */
+#ifdef CONFIG_BADLUCK
+#define bl_counts(p)	(!((p)->flags & PF_KTHREAD))
+#else
+#define bl_counts(p)	true
+#endif
+
 /* order.c: which task runs */
 void bl_enter(struct pt_regs *regs, long nr);
 void bl_exit(struct pt_regs *regs);
@@ -50,5 +60,6 @@ void bl_timer_interrupt(void);			/* arch/x86/kernel/apic/apic.c */
 bool bl_vq_drained(struct virtqueue *vq);	/* drivers/virtio/virtio_ring.c */
 void bl_seed_random(u64 seed);			/* drivers/char/random.c */
 void bl_forget_idle_time(void);			/* kernel/time/tick-sched.c */
+void bl_even_out_workers(void);			/* kernel/workqueue.c */
 
 #endif

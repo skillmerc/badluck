@@ -28,7 +28,8 @@ T = TypeVar("T")
 HERE = Path(__file__).parent
 CASES = HERE / "cases"
 KERNEL = Path(os.environ.get("BADLUCK_KERNEL", "missing"))
-COUNTER = HERE.parent.parent / "examples" / "counter"
+EXAMPLES = HERE.parent.parent / "examples"
+COUNTER = EXAMPLES / "counter"
 
 pytestmark = pytest.mark.skipif(not KERNEL.exists(), reason="needs virtax and badluck's kernel")
 
@@ -37,8 +38,9 @@ pytestmark = pytest.mark.skipif(not KERNEL.exists(), reason="needs virtax and ba
 async def at_point(directory: Path) -> AsyncIterator[tuple[Lab, virtax.Point]]:
     async with virtax.AsyncClient() as client:
         lab = Lab(client, f"test-{os.getpid()}")
+        case = Case.load(directory)
         try:
-            yield lab, await lab.point(KERNEL, Case.load(directory))
+            yield lab, await lab.point(await lab.disks(KERNEL, case), case)
         finally:
             await lab.clean()
 
@@ -85,12 +87,28 @@ def test_clones_with_the_same_future_are_the_same_to_the_last_bit_of_memory() ->
     assert int(ends[0].memory, 16) != 0
 
 
-def test_a_future_does_not_depend_on_the_boot() -> None:
-    async def use(lab: Lab, point: virtax.Point) -> str:
-        end = await live(lab, point, Future(1, 2))
-        return f"{end.trace} {end.text}"
+@pytest.mark.parametrize("directory", [CASES / "senses", EXAMPLES / "mkdir-lock"], ids=lambda path: path.name)
+def test_a_future_does_not_depend_on_the_boot(directory: Path) -> None:
+    """Forty new machines, and always some at a time, so that they get in each other's way."""
 
-    assert with_point(CASES / "senses", use) == with_point(CASES / "senses", use)
+    async def run() -> Counter[tuple[str, str]]:
+        case = Case.load(directory)
+        async with virtax.AsyncClient() as client:
+            lab = Lab(client, f"test-{os.getpid()}")
+            try:
+                disks = await lab.disks(KERNEL, case)
+
+                async def one() -> tuple[str, str]:
+                    end = await live(lab, await lab.point(disks, case), Future(1, 2))
+                    return end.trace, end.text
+
+                return Counter([end async for end in at_a_time(4, (one() for _ in range(40)))])
+            finally:
+                await lab.clean()
+
+    ends = asyncio.run(run())
+    print(ends)
+    assert list(ends.values()) == [40]
 
 
 def test_other_random_numbers_and_the_same_time() -> None:

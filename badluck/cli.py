@@ -37,7 +37,7 @@ async def _lab_at_point(args: argparse.Namespace) -> AsyncIterator[tuple[Lab, Ca
         lab = Lab(client, f"{case.directory.name}-{os.getpid()}")
         try:
             print(f"One machine boots {case.directory.name} up to its point ...", flush=True)
-            yield lab, case, await lab.point(kernel, case)
+            yield lab, case, await lab.point(await lab.disks(kernel, case), case)
         finally:
             await lab.clean()
 
@@ -81,7 +81,7 @@ async def _hunt(args: argparse.Namespace) -> int:
                     break
         print(f"{hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed.", flush=True)
         for why, count in lab.lost.items():
-            print(f"{count} clones were lost on the way, and others took their place: {why}", flush=True)
+            print(f"{count} machines were lost on the way, and others took their place: {why}", flush=True)
         if not first:
             return 0
 

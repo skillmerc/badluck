@@ -2,15 +2,14 @@
 # Two clerks write invoices into one Postgres. Each looks for the highest number and takes the next. That is only right
 # if nobody else does so at the same time. So both use SERIALIZABLE transactions, and Postgres promises: it comes out as
 # if one had waited for the other, or else one of them gets an error. No number is ever there twice.
+
+# Postgres does not want to be root
+[ "$(id -u)" != 0 ] || { chown nobody . && exec setpriv --reuid=nobody --regid=nogroup --clear-groups "$0"; }
 export PATH="$PWD/postgres/bin:$PATH" LD_LIBRARY_PATH="$PWD/postgres/lib" PGHOST="$PWD" PGUSER=postgres
 
-not_root() { "$@"; }
-if [ "$(id -u)" = 0 ]; then
-  chown nobody .
-  not_root() { setpriv --reuid=nobody --regid=nogroup --clear-groups "$@"; }
-fi
-not_root initdb --pgdata=data --username=postgres --auth=trust --no-sync > /dev/null
-not_root postgres -D data -k "$PWD" -c listen_addresses= > log 2>&1 &
+initdb --pgdata=data --username=postgres --auth=trust --no-sync > /dev/null
+postgres -D data -k "$PWD" -c listen_addresses= > log 2>&1 &
+server=$!
 until psql -c "SELECT 1" > /dev/null 2>&1; do sleep 0.1; done
 psql -q -c "CREATE TABLE invoice (number int)" -c "CREATE INDEX ON invoice (number)"
 
@@ -34,5 +33,5 @@ exec 3>&- 4>&-
 wait $first $second
 numbers=$(psql -Atc "SELECT string_agg(number::text, ' and ') FROM invoice")
 echo "invoice $numbers"
-kill -QUIT "$(head -n 1 data/postmaster.pid)"
+kill -QUIT $server
 [ "$numbers" != "1 and 1" ]

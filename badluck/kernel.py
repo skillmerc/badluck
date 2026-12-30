@@ -7,7 +7,7 @@ import os
 import urllib.request
 from pathlib import Path
 
-_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-2/badluck-boot.raw"
+_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-3/badluck-boot.raw"
 _SHA256 = "6f81b90139fd27fa6e1d590e718d83f75c9fb4e78a20316c229fa5a1c7304b2e"
 
 

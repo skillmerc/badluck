@@ -411,23 +411,61 @@
  #include <linux/kernel.h>
  #include <linux/major.h>
  #include <linux/string.h>
-@@ -67,6 +68,11 @@
+@@ -66,6 +67,32 @@
+ #include <asm/irq.h>
  #include <asm/irq_regs.h>
  #include <asm/io.h>
- 
++
 +#ifdef CONFIG_BADLUCK
++#include <linux/prandom.h>
 +#undef random_get_entropy
 +#define random_get_entropy() (bl_sealed ? bl_ticks() : rdtsc())
-+#endif
 +
++/*
++ * Linux itself draws random numbers too, in its threads and timers, and when it does so differs from boot to boot.
++ * If it took them from the same stream as the programs, these would get others.
++ */
++static struct rnd_state bl_apart;
++
++static bool bl_random_apart(void *buf, size_t len)
++{
++	unsigned long flags;
++
++	if (!bl_sealed || (in_task() && !(current->flags & PF_KTHREAD)))
++		return false;
++	local_irq_save(flags);
++	prandom_bytes_state(&bl_apart, buf, len);
++	local_irq_restore(flags);
++	return true;
++}
++#else
++static inline bool bl_random_apart(void *buf, size_t len) { return false; }
++#endif
+ 
  /*********************************************************************
   *
-  * Initialization and readiness waiting.
-@@ -636,6 +642,20 @@
- 	.hash.outlen = BLAKE2S_HASH_SIZE,
+@@ -392,7 +419,7 @@
+ 	u8 tmp[CHACHA_BLOCK_SIZE];
+ 	size_t first_block_len;
+ 
+-	if (!len)
++	if (!len || bl_random_apart(buf, len))
+ 		return;
+ 
+ 	first_block_len = min_t(size_t, 32, len);
+@@ -515,6 +542,8 @@
+ 	struct batch_ ##type *batch;						\
+ 	unsigned long next_gen;							\
+ 										\
++	if (bl_random_apart(&ret, sizeof(ret)))					\
++		return ret;							\
+ 	if  (!crng_ready()) {							\
+ 		_get_random_bytes(&ret, sizeof(ret));				\
+ 		return ret;							\
+@@ -637,6 +666,23 @@
  	.lock = __SPIN_LOCK_UNLOCKED(input_pool.lock),
  };
-+
+ 
 +#ifdef CONFIG_BADLUCK
 +/* Forget all that was random. From here every number follows from @seed. */
 +void bl_seed_random(u64 seed)
@@ -438,12 +476,16 @@
 +	blake2s_init(&input_pool.hash, BLAKE2S_HASH_SIZE);
 +	blake2s_update(&input_pool.hash, (u8 *)&seed, sizeof(seed));
 +	spin_unlock_irqrestore(&input_pool.lock, flags);
++	/* programs see how often that was done, but not how often before they began */
++	base_crng.generation = max(base_crng.generation, 1000UL);
++	prandom_seed_state(&bl_apart, seed);
 +	crng_reseed(NULL);
 +}
 +#endif
- 
++
  static void _mix_pool_bytes(const void *buf, size_t len)
  {
+ 	blake2s_update(&input_pool.hash, buf, len);
 --- a/drivers/virt/Kconfig
 +++ b/drivers/virt/Kconfig
 @@ -13,6 +13,8 @@
@@ -493,6 +535,70 @@
  
  struct virtqueue *vring_create_virtqueue(
  	unsigned int index,
+--- a/fs/proc/base.c
++++ b/fs/proc/base.c
+@@ -50,6 +50,7 @@
+ 
+ #include <linux/uaccess.h>
+ 
++#include <linux/badluck.h>
+ #include <linux/errno.h>
+ #include <linux/time.h>
+ #include <linux/proc_fs.h>
+@@ -3548,6 +3549,11 @@
+ 	if (pid) {
+ 		iter.tgid = pid_nr_ns(pid, ns);
+ 		iter.task = pid_task(pid, PIDTYPE_TGID);
++#ifdef CONFIG_BADLUCK
++		/* as in a container */
++		if (iter.task && bl_sealed && (iter.task->flags & PF_KTHREAD))
++			iter.task = NULL;
++#endif
+ 		if (!iter.task) {
+ 			iter.tgid += 1;
+ 			goto retry;
+--- a/fs/proc/stat.c
++++ b/fs/proc/stat.c
+@@ -14,6 +14,7 @@
+ #include <linux/irqnr.h>
+ #include <linux/sched/cputime.h>
+ #include <linux/tick.h>
++#include <linux/badluck.h>
+ 
+ #ifndef arch_irq_stat_cpu
+ #define arch_irq_stat_cpu(cpu) 0
+@@ -123,6 +124,12 @@
+ 		}
+ 	}
+ 	sum += arch_irq_stat();
++#ifdef CONFIG_BADLUCK
++	if (bl_sealed) {	/* how often Linux did what for itself is not the same after every boot */
++		sum = sum_softirq = 0;
++		memset(per_softirq_sums, 0, sizeof(per_softirq_sums));
++	}
++#endif
+ 
+ 	seq_put_decimal_ull(p, "cpu  ", nsec_to_clock_t(user));
+ 	seq_put_decimal_ull(p, " ", nsec_to_clock_t(nice));
+@@ -168,7 +175,8 @@
+ 	}
+ 	seq_put_decimal_ull(p, "intr ", (unsigned long long)sum);
+ 
+-	show_all_irqs(p);
++	if (!IS_ENABLED(CONFIG_BADLUCK) || !bl_sealed)
++		show_all_irqs(p);
+ 
+ 	seq_printf(p,
+ 		"\nctxt %llu\n"
+@@ -176,7 +184,7 @@
+ 		"processes %lu\n"
+ 		"procs_running %u\n"
+ 		"procs_blocked %u\n",
+-		nr_context_switches(),
++		IS_ENABLED(CONFIG_BADLUCK) && bl_sealed ? 0 : nr_context_switches(),
+ 		(unsigned long long)boottime.tv_sec,
+ 		total_forks,
+ 		nr_running(),
 --- a/include/linux/entry-common.h
 +++ b/include/linux/entry-common.h
 @@ -122,6 +122,8 @@
@@ -576,6 +682,26 @@
  #endif
  
  	/* CPU-specific state of this task: */
+--- a/kernel/exit.c
++++ b/kernel/exit.c
+@@ -74,6 +74,7 @@
+ 
+ #include <uapi/linux/wait.h>
+ 
++#include <linux/badluck.h>
+ #include <asm/unistd.h>
+ #include <asm/mmu_context.h>
+ 
+@@ -136,7 +137,8 @@
+ {
+ 	struct pid *pid = task_pid(p);
+ 
+-	nr_threads--;
++	if (bl_counts(p))
++		nr_threads--;
+ 
+ 	detach_pid(post->pids, p, PIDTYPE_PID);
+ 	wake_up_all(&pid->wait_pidfd);
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
 @@ -13,6 +13,7 @@
@@ -586,16 +712,16 @@
  #include <linux/slab.h>
  #include <linux/sched/autogroup.h>
  #include <linux/sched/mm.h>
-@@ -1413,6 +1414,9 @@
+@@ -1412,6 +1413,9 @@
+ 
  	/* Get rid of any cached register state */
  	deactivate_mm(tsk, mm);
- 
++
 +	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
 +		bl_leave_memory();
-+
+ 
  	/*
  	 * Signal userspace if we're not exiting with a core dump
- 	 * because we want to leave the value intact for debugging
 @@ -2148,6 +2152,9 @@
  	unwind_task_init(p);
  
@@ -617,6 +743,40 @@
  	if (clone_flags & CLONE_THREAD) {
  		p->group_leader = current->group_leader;
  		p->tgid = current->tgid;
+@@ -2416,9 +2427,11 @@
+ 					  &p->signal->thread_head);
+ 		}
+ 		attach_pid(p, PIDTYPE_PID);
+-		nr_threads++;
++		if (bl_counts(p))
++			nr_threads++;
+ 	}
+-	total_forks++;
++	if (bl_counts(p))
++		total_forks++;
+ 	hlist_del_init(&delayed.node);
+ 	spin_unlock(&current->sighand->siglock);
+ 	syscall_tracepoint_update(p);
+--- a/kernel/pid.c
++++ b/kernel/pid.c
+@@ -39,6 +39,7 @@
+ #include <linux/proc_ns.h>
+ #include <linux/refcount.h>
+ #include <linux/anon_inodes.h>
++#include <linux/badluck.h>
+ #include <linux/sched/signal.h>
+ #include <linux/sched/task.h>
+ #include <linux/idr.h>
+@@ -222,6 +223,9 @@
+ 			 */
+ 			if (nr == -ENOSPC)
+ 				nr = -EEXIST;
++		} else if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed && (current->flags & PF_KTHREAD)) {
++			/* how many threads the kernel has differs, and programs must not feel it */
++			nr = idr_alloc(&tmp->idr, NULL, BL_KERNEL_PID, pid_max, GFP_ATOMIC);
+ 		} else {
+ 			int pid_min = 1;
+ 			/*
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
 @@ -24,6 +24,7 @@
@@ -732,3 +892,40 @@
  
  /*
   * The time when the last jiffy update happened. Write access must hold
+--- a/kernel/workqueue.c
++++ b/kernel/workqueue.c
+@@ -56,6 +56,7 @@
+ #include <linux/kvm_para.h>
+ #include <linux/delay.h>
+ #include <linux/irq_work.h>
++#include <linux/badluck.h>
+ 
+ #include "workqueue_internal.h"
+ 
+@@ -2892,7 +2893,26 @@
+ 	ida_free(&pool->worker_ida, id);
+ 	kfree(worker);
+ 	return NULL;
++}
++
++#ifdef CONFIG_BADLUCK
++/*
++ * A pool that runs out of idle workers makes one more, and Linux sends them away when there are more than two. So how
++ * many there are depends on how the boot went. Now it is two everywhere, and work is done in the same order every time.
++ */
++void bl_even_out_workers(void)
++{
++	struct worker_pool *pool;
++	int pi;
++
++	mutex_lock(&wq_pool_mutex);
++	for_each_pool(pool, pi)
++		if (pool->nr_workers && !(pool->flags & POOL_BH))
++			while (pool->nr_idle < 2 && create_worker(pool))
++				;
++	mutex_unlock(&wq_pool_mutex);
+ }
++#endif
+ 
+ static void detach_dying_workers(struct list_head *cull_list)
+ {

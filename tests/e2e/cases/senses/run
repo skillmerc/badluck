@@ -8,5 +8,6 @@ point
   echo $$ && sh -c 'echo $$'
   ls -lid --full-time /proc/self /tmp /case/run
   sleep 0.0123 && date +%s.%N
-  cat /proc/cpuinfo
+  cat /proc/cpuinfo /proc/uptime /proc/loadavg /proc/stat /proc/self/stat /proc/1/stat /proc/1/status
+  ls -lA --full-time /dev
 } 2>&1

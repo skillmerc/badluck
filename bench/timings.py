@@ -45,7 +45,7 @@ async def measure(lab: Lab, case: Case, kernel: Path, futures: int, boots: int) 
             cold.append(perf_counter() - begun)
     row("a new machine boots to its point", cold)
 
-    point = await lab.point(kernel, case)
+    point = await lab.point(disks, case)
     starts, runs, ends = [], [], []
     for number in range(futures):
         begun = perf_counter()

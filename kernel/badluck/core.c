@@ -31,6 +31,7 @@
 #include <asm/special_insns.h>
 #include <asm/tlbflush.h>
 #include <asm/tsc.h>
+#include <vdso/datapage.h>
 #include "internal.h"
 #include "uapi.h"
 
@@ -262,10 +263,31 @@ static void settle(void)
 	local_irq_enable();
 }
 
-static long begin(void)
+/* Programs read how often the clock was set, and that differs from boot to boot. */
+static void set_clock(void)
 {
 	static const struct timespec64 date = { .tv_sec = FIRST_DATE };
 
+	WRITE_ONCE(jiffies_64, FIRST_JIFFY);
+	bl_forget_idle_time();
+	do_settimeofday64(&date);
+	vdso_k_time_data->clock_data[CS_HRES_COARSE].seq = 0;
+	vdso_k_time_data->clock_data[CS_RAW].seq = 0;
+}
+
+/* This program started Linux. How long that took, and with how many stops, is not the same in every boot. */
+static void forget_past(struct task_struct *me)
+{
+	local_irq_disable();
+	me->start_time = me->start_boottime = 0;
+	me->utime = me->stime = 0;
+	me->se.sum_exec_runtime = me->se.prev_sum_exec_runtime = 0;
+	me->nvcsw = me->nivcsw = 0;
+	local_irq_enable();
+}
+
+static long begin(void)
+{
 	if (bl_sealed)
 		return -EBUSY;
 	if (!bl_processor_will_do())
@@ -283,11 +305,13 @@ static long begin(void)
 	bl.timer = bl.now;		/* the timer handler sets the real one */
 	set_defaults();
 	bl_order_begin();
+	bl_seed_random(0);
 	local_irq_enable();
-	settle();			/* Linux catches up with the clock */
-	WRITE_ONCE(jiffies_64, FIRST_JIFFY);
-	bl_forget_idle_time();
-	do_settimeofday64(&date);
+	settle();			/* Linux catches up with the clock, */
+	bl_even_out_workers();
+	settle();			/* and does what it wanted to do in the meantime */
+	set_clock();
+	forget_past(current);
 	idr_set_cursor(&init_pid_ns.idr, FIRST_PID);
 	bl_seed_random(0);
 	return 0;
@@ -351,6 +375,7 @@ static struct miscdevice bl_device = {
 	.minor	= MISC_DYNAMIC_MINOR,
 	.name	= "badluck",
 	.fops	= &bl_fops,
+	.mode	= 0666,
 };
 
 static int __init bl_init(void)

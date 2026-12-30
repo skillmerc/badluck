@@ -15,7 +15,7 @@ import gzip
 import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from pathlib import Path
 from typing import TypeVar
 
@@ -58,12 +58,16 @@ class Lab:
         self._tags = (_TAG, f"{_TAG}-{name}")
         self._made = 0
         self.lost: Counter[str] = Counter()
-        """Why clones were lost on the way, and how many."""
+        """Why machines were lost on the way, and how many."""
 
-    async def point(self, kernel: Path, case: Case) -> virtax.Point:
+    async def point(self, disks: Disks, case: Case) -> virtax.Point:
         """Boot the case's machine and take a point of it at the moment where the futures begin."""
-        async with self.boot(await self.disks(kernel, case), case) as machine:
-            return await self._capture(machine)
+
+        async def once() -> virtax.Point:
+            async with self.boot(disks, case) as machine:
+                return await self._capture(machine)
+
+        return await self._persist(once)
 
     async def point_within(self, point: virtax.Point, future: Future, exits: int) -> tuple[Moment, virtax.Point]:
         """A point inside a future: a clone lives it up to that exit from the kernel, and stands there for a new one."""
@@ -79,8 +83,11 @@ class Lab:
 
     async def disks(self, kernel: Path, case: Case) -> Disks:
         """The disks that every machine of the case gets copies of. A small helper machine fills them."""
-        client, tags = self._client, self._tags
         content = await asyncio.to_thread(kernel.read_bytes)
+        return await self._persist(lambda: self._fill(content, case))
+
+    async def _fill(self, content: bytes, case: Case) -> Disks:
+        client, tags = self._client, self._tags
         boot, files, system = await asyncio.gather(
             client.disk.create(_size_of_disk(content), name=self._name("boot"), tags=tags, wait=True),
             client.disk.create(_LARGEST_ARCHIVE, name=self._name("files"), tags=tags, wait=True),
@@ -187,9 +194,11 @@ class Lab:
         """Remove all that this lab made, or all that any lab ever made."""
         client, tag = self._client, self._tags[0 if everything else 1]
         for machine in await client.machine.list(tags=[tag]):
-            await self._drop(machine)
+            with suppress(virtax.Missing):  # it was just on its way out
+                await self._drop(machine)
         for point in await client.point.list(tags=[tag]):
-            await client.point.remove(point)
+            with suppress(virtax.Missing):
+                await client.point.remove(point)
         for disk in await client.disk.list(tags=[tag]):
             await self._forget(disk.id)
 
@@ -231,23 +240,27 @@ class Lab:
 
     async def _drop(self, machine: virtax.Placed, *, keep: Collection[virtax.DiskId] = ()) -> None:
         """Remove a machine and its disks, but not those to `keep`."""
-        await self._client.machine.stop(machine, force=True, wait=True)
+        await self._insist(lambda: self._client.machine.stop(machine, force=True, wait=True))
         removed = await self._client.machine.remove(machine)
         for disk in removed.left:
             if disk not in keep:
                 await self._forget(disk)
 
     async def _forget(self, disk: virtax.DiskId) -> None:
-        """Remove a disk. A worker may need a moment to let go of it."""
+        await self._insist(lambda: self._client.disk.remove(disk))
+
+    @staticmethod
+    async def _insist(do: Callable[[], Awaitable[object]]) -> None:
+        """Put an end to something. A worker may need a moment to let go of it, and what is gone is gone."""
         for wait in _WAITS:
             try:
-                await self._client.disk.remove(disk)
+                await do()
                 return
             except virtax.Missing:
                 return
-            except virtax.Conflict:
+            except (virtax.Conflict, virtax.Unavailable):
                 await asyncio.sleep(wait)
-        await self._client.disk.remove(disk)
+        await do()
 
     def _name(self, what: str) -> str:
         self._made += 1

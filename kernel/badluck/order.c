@@ -22,8 +22,10 @@
 
 static u32 first_place(struct task_struct *p)
 {
-	if ((p->flags & PF_KTHREAD) || p->pid == 1)
-		return BL_TOP - p->pid;
+	if (p->pid == 1)
+		return BL_TOP;
+	if (p->flags & PF_KTHREAD)	/* of these the one that was awake last: their numbers mean nothing */
+		return BL_TOP - 1;
 	if (!bl.seed)
 		return BL_HIGH - p->pid;
 	return BL_LOW + ((u32)bl_mix(bl.seed, p->pid) >> 4);

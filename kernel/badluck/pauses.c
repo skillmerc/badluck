@@ -204,6 +204,11 @@ bool bl_find_spot(struct bl_spot *spot, unsigned long ip)
 
 	spot->offset = ip;
 	strscpy(spot->file, "?", sizeof(spot->file));
+	if (vma && vma->vm_ops && vma->vm_ops->name) {	/* the vDSO */
+		strscpy(spot->file, vma->vm_ops->name(vma), sizeof(spot->file));
+		spot->offset = ip - vma->vm_start;
+		return true;
+	}
 	if (!vma || !vma->vm_file)
 		return false;
 	path = d_path(&vma->vm_file->f_path, bl.out, sizeof(bl.out));

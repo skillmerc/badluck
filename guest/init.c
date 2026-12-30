@@ -18,6 +18,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -94,6 +95,20 @@ static int wait_for(pid_t child)
 	return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
 
+/* Run a tool of busybox in this directory. */
+static void call(const char *directory, char *const words[])
+{
+	pid_t child = fork();
+
+	if (!child) {
+		if (chdir(directory) == 0)
+			execv("/busybox", words);
+		_exit(127);
+	}
+	if (child < 0 || wait_for(child))
+		die(words[0]);
+}
+
 /*
  * Fill the empty file system. The host could have given us one with all files
  * in it. But a file system that was written to in the outside world is a bit
@@ -101,16 +116,26 @@ static int wait_for(pid_t child)
  */
 static void unpack(const char *archive, const char *to)
 {
-	pid_t child = fork();
-
-	if (!child) {
-		if (chdir(to) == 0)
-			execl("/busybox", "cpio", "-i", "-d", "-m", "-u", "-F", archive, (char *)NULL);
-		_exit(127);
-	}
-	if (child < 0 || wait_for(child))
-		die(archive);
+	call(to, (char *[]){ "cpio", "-i", "-d", "-m", "-u", "-F", (char *)archive, NULL });
 	sync();
+}
+
+/* The kernel made the files in /dev before the machine was sealed, so they have the date of the outside world. */
+static void date_devices(void)
+{
+	call("/dev", (char *[]){ "find", "/dev", "-exec", "/busybox", "touch", "{}", "+", NULL });
+}
+
+/* This program under its other name. A link would do for root, but not for others: it is the first program's file. */
+static void copy_myself(const char *to)
+{
+	int in = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+	int out = open(to, O_WRONLY | O_CREAT | O_CLOEXEC, 0755);
+
+	if (in < 0 || out < 0 || sendfile(out, in, NULL, 1 << 20) <= 0)
+		die(to);
+	close(in);
+	close(out);
 }
 
 /* Make the file system at @disk the root, and mount what programs expect. */
@@ -126,9 +151,7 @@ static void enter(const char *disk)
 	attach("devpts", "pts", "/dev/pts", NULL);
 	symlink("/proc/self/fd", "/dev/fd");
 	mkdir(OURS, 0755);
-	/* this program under its other name, though its file is out of sight */
-	if (symlink("/proc/1/exe", OURS "/point"))
-		die("point");
+	copy_myself(OURS "/point");
 }
 
 /* The machine can talk to itself, as every container can. */
@@ -207,6 +230,7 @@ int main(int argc, char **argv)
 		die(DEVICE);
 	attach("proc", "proc", "/proc", NULL);
 	attach("sysfs", "sys", "/sys", NULL);
+	date_devices();
 	set_limits();
 	attach("ext4", "/dev/vda2", "/disk", "noinit_itable");
 	unpack("/dev/vdb", "/disk");
