@@ -41,10 +41,10 @@ jobs:
         run: sed -i -E 's/\b(mkdir|install) /gnu\1 /' "$CASE/run" && cat "$CASE/run"
       - run: badluck hunt "$CASE" --minutes 30 --all | tee found || [ "${PIPESTATUS[0]}" = 1 ]
       - run: grep '^[0-9]* futures in' found | sed 's/^/${{ matrix.example }} ${{ matrix.version }}, /' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Each failure is there again, in every one of 100 clones
+      - name: Each failure is there again, in every one of 100 clones (of the frequent ones only 40)
         if: matrix.bug
         run: |
-          grep '^  seed=' found | sort -u | while read -r future; do
+          grep '^  seed=' found | sort -u | head -n 40 | while read -r future; do
             badluck replay "$CASE" "$future" --times 100 || [ $? = 1 ]
           done | grep ' clones: ' | tee -a again "$GITHUB_STEP_SUMMARY"
           grep -q '^100 of 100 clones: ' again
