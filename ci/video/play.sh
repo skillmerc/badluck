@@ -14,19 +14,20 @@ run() {
 }
 
 case $1 in
+  mkdir)
+    say "A lock as many shell scripts have it: whoever makes the directory may go in."
+    run "cat examples/mkdir-lock/run"
+    say "Let us look for a future in which that goes wrong, on Ubuntu 26.04 as it is delivered."
+    say "badluck boots it once and takes a virtax point. Every clone of the point lives another future."
+    run "badluck hunt examples/mkdir-lock"
+    say "Both have looked before either made it. The kernel refuses the second one, and mkdir says that all is well."
+    ;;
   sqlite)
-    say "A shop with an SQLite database. One program sells, another copies the log into the database."
+    say "Now a rare one. A shop keeps its books in SQLite. One program sells, another copies the log into the database."
     run "tail -n 8 examples/sqlite-wal-reset/run"
     say "120 must be sold. In a loop, about one run in a million loses some, and nobody can repeat it."
-    say "badluck boots the shop once and takes a virtax point. Every clone of it lives another future."
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
-    ;;
-  mkdir)
-    say "A lock as many shell scripts have it, on Ubuntu 26.04 as it is delivered. Only one may go in."
-    run "cat examples/mkdir-lock/run"
-    run "badluck hunt examples/mkdir-lock"
-    say "The kernel said to the second mkdir that the directory is there. mkdir says that all went well."
     ;;
   glibc)
     say "Another one: four threads, two condition variables, by the book. It cannot hang."

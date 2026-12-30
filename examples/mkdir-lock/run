@@ -7,4 +7,6 @@ point
 enter &
 enter &
 wait
-[ "$(cat visitors)" = in ]
+visitors=$(wc -l < visitors)
+echo "$visitors went in"
+[ "$visitors" = 1 ]
