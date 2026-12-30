@@ -45,6 +45,11 @@ def test_a_place_in_a_program_gets_its_name(case: Path) -> None:
     assert Symbols(case).lines(Spot("/case/shop", offset)) == ["buy  shop.c:4"]
 
 
+def test_a_stack_ends_at_main(case: Path) -> None:
+    spots = [Spot("/case/shop", offset_of(case / "shop", name)) for name in ("buy", "main", "buy")]
+    assert [line.split()[0] for line in Symbols(case).stack(spots)] == ["buy", "main"]
+
+
 def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
     (tmp_path / "text").write_text("no program")
     symbols = Symbols(tmp_path)

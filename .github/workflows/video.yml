@@ -1,0 +1,71 @@
+# Record the video: real commands on a real virtax, in a terminal, with the waiting taken out afterwards. It ends up at
+# https://skillmerc.com/badluck/
+name: video
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  VIRTAX_RELEASE: 0.1.27
+  PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
+  TOOLS: https://github.com/asciinema
+
+jobs:
+  record:
+    name: record ${{ matrix.part }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        part: [sqlite, glibc]
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
+      - run: |
+          python3 -m venv ~/venv && ~/venv/bin/pip install -q .
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
+          examples/sqlite-wal-reset/get
+          examples/glibc-lost-wakeup/get
+          curl -fsSL -o asciinema "$TOOLS/asciinema/releases/download/v3.2.1/asciinema-x86_64-unknown-linux-musl"
+          chmod +x asciinema
+      - run: |
+          ./asciinema rec --quiet --headless --window-size 112x30 --output-format asciicast-v2 \
+            --command "ci/video/play.sh ${{ matrix.part }}" ${{ matrix.part }}.cast
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cast-${{ matrix.part }}
+          path: ${{ matrix.part }}.cast
+
+  make:
+    needs: record
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { pattern: cast-*, merge-multiple: true, path: casts }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg librsvg2-bin fonts-dejavu
+          sudo curl -fsSL -o /usr/local/bin/agg "$TOOLS/agg/releases/download/v1.9.0/agg-x86_64-unknown-linux-gnu"
+          sudo chmod +x /usr/local/bin/agg
+      - run: |
+          mkdir page && cp ci/video/index.html page
+          ci/video/make.sh casts page/badluck.mp4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: page }
+      - uses: actions/upload-artifact@v4
+        with: { name: video, path: page }
+
+  publish:
+    needs: make
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

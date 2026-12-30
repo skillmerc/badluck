@@ -55,14 +55,16 @@ class Symbols:
             said = subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()
         except (OSError, subprocess.CalledProcessError):
             return [plain]
-        pairs = zip(said[::2], said[1::2], strict=True)
-        return [f"{name}  {line.split(' ')[0]}" if name != "??" else plain for name, line in pairs]
+        pairs = [(name, line.split(" ")[0]) for name, line in zip(said[::2], said[1::2], strict=True)]
+        return [plain if name == "??" else name if line.endswith(":?") else f"{name}  {line}" for name, line in pairs]
 
     def stack(self, spots: Iterable[Spot]) -> Iterator[str]:
-        """The lines of a call stack."""
+        """The lines of a call stack, up to main: what the C library does before that is of no interest."""
         for depth, spot in enumerate(spots):
             for line in self.lines(spot, returns=depth > 0):
                 yield f"    {line}"
+                if line.split(" ")[0] == "main":
+                    return
 
 
 def _millis(nanos: int) -> str:
