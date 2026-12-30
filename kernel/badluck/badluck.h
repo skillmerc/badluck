@@ -37,7 +37,7 @@ bool bl_stepped(struct pt_regs *regs);
 bool bl_is_paused(const struct task_struct *p);
 
 /* places.c: where a task meets others */
-bool bl_shared_fault(struct pt_regs *regs, unsigned long address);
+bool bl_shared_fault(struct pt_regs *regs, unsigned long address, bool writes);
 void bl_close_new_pages(struct vm_area_struct *vma);
 
 /* processor.c: what a program may ask the processor itself */

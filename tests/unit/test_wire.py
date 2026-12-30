@@ -56,22 +56,22 @@ def test_a_run_is_read_to_its_end(size: int) -> None:
 
 def test_a_run_that_is_stopped_on_its_way() -> None:
     answer = (
-        b"@bl stopped event=474 time=8185942 pid=107 nr=18 comm=my shop\n@bl frame b1b5c /badluck/sqlite3\n"
+        b"@bl stopped event=474 time=8185942 pid=107 nr=18 comm=my shop\n@bl frame b1b5c /case/sqlite3\n"
         b"@bl stopped end\n"
     )
     moment, asked = ask(answer, lambda wire: wire.run_to(Future(3, 4), 99))
     assert asked == b"run seed=3 rand=4 stop=99\n"
-    assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/badluck/sqlite3", 0xB1B5C),))
+    assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/case/sqlite3", 0xB1B5C),))
 
 
 def test_places() -> None:
     answer = (
-        b"@bl place 107.3 4b1b5c -1 18 11 b1b5c /badluck/sqlite3 sqlite3\n"
+        b"@bl place 107.3 4b1b5c -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
         b"@bl place 9.1 40 3 1 0 40 ? my prog\n@bl places end\n"
     )
     places, _ = ask(answer, lambda wire: wire.places())
     assert places == [
-        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/badluck/sqlite3", 0xB1B5C), "sqlite3"),
+        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3"),
         Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog"),
     ]
 
@@ -84,11 +84,11 @@ def test_events() -> None:
 
 def test_pauses_that_began_and_one_that_did_not() -> None:
     answer = (
-        b"@bl pause 0 togo=0 event=474 time=8185942 comm=sqlite3\n@bl frame b1b5c /badluck/sqlite3\n"
-        b"@bl frame 110d57 /badluck/sqlite3\n@bl pause 1 togo=5 event=0 time=0 comm=\n@bl pauses end\n"
+        b"@bl pause 0 togo=0 event=474 time=8185942 comm=sqlite3\n@bl frame b1b5c /case/sqlite3\n"
+        b"@bl frame 110d57 /case/sqlite3\n@bl pause 1 togo=5 event=0 time=0 comm=\n@bl pauses end\n"
     )
     held, _ = ask(answer, lambda wire: wire.held())
-    stack = (Spot("/badluck/sqlite3", 0xB1B5C), Spot("/badluck/sqlite3", 0x110D57))
+    stack = (Spot("/case/sqlite3", 0xB1B5C), Spot("/case/sqlite3", 0x110D57))
     assert held == [Held(474, 8185942, "sqlite3", stack), Held(0, 0, "", ())]
 
 

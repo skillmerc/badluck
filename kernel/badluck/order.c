@@ -70,7 +70,7 @@ void bl_exit(struct pt_regs *regs)
 	bl.now += BL_TRIP;
 	bl_note(BL_EXIT, regs->ip, bl_mix(regs->ax, regs->sp), regs->orig_ax);
 	if (bl.learn && (long)regs->orig_ax >= 0)
-		bl_count_place(regs, regs->orig_ax);
+		bl_count_call(regs, regs->orig_ax);
 
 	if (bl.exits == bl.stop)
 		bl_stopped(regs);

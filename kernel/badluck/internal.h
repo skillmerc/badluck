@@ -12,6 +12,7 @@
 #define BL_LINE		4096
 #define BL_LOG		(1 << 18)
 #define BL_PLACES	(1 << 12)
+#define BL_VISITS	(1 << 16)
 #define BL_FRAMES	12
 #define BL_STATES	8
 
@@ -58,7 +59,7 @@ struct bl_place {
 	u32	execs;		/* the task's self_exec_id: which program it runs */
 	s32	nr;		/* the system call, -1 for shared memory */
 	u32	seen;		/* how often the task arrived there */
-	u32	contested;	/* and how often another could have run instead */
+	u32	contested;	/* and how often its order with others mattered */
 	struct bl_arrivals last;
 	char	comm[TASK_COMM_LEN];
 	struct bl_spot spot;
@@ -207,7 +208,7 @@ void bl_print_pauses(void);
 
 /* places.c */
 void bl_learn(void);
-void bl_count_place(struct pt_regs *regs, int nr);
+void bl_count_call(struct pt_regs *regs, int nr);
 void bl_close_again(void);
 void bl_print_places(void);
 

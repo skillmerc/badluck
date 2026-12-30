@@ -279,7 +279,7 @@
  	instrumentation_begin();
 -	handle_page_fault(regs, error_code, address);
 +	if (!IS_ENABLED(CONFIG_BADLUCK) || !bl_sealed || !user_mode(regs) ||
-+	    !bl_shared_fault(regs, address))
++	    !bl_shared_fault(regs, address, error_code & X86_PF_WRITE))
 +		handle_page_fault(regs, error_code, address);
  	instrumentation_end();
  

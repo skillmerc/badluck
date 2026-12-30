@@ -37,6 +37,13 @@ class Terrain:
     places: tuple[Place, ...]
     nanos: int
 
+    @property
+    def kinds(self) -> list[list[Place]]:
+        """The places in shared memory and those in system calls, if there are any."""
+        shared = [place for place in self.places if place.call < 0]
+        calls = [place for place in self.places if place.call >= 0]
+        return [kind for kind in (shared, calls) if kind]
+
     @classmethod
     def of(cls, lessons: Iterable[tuple[End, list[Place]]]) -> Terrain:
         known: dict[tuple[int, int, int], Place] = {}
@@ -66,9 +73,11 @@ def plan(number: int, terrain: Terrain) -> Future:
     if number < _LESSONS or not terrain.places:
         return Future(number, number)
     draw = random.Random(number).random  # of all of Random, only this is promised never to change
+    kinds = terrain.kinds
     pauses = []
     for _ in range(1 + int(draw() * _MOST_PAUSES)):
-        place = terrain.places[int(draw() * len(terrain.places))]
+        kind = kinds[int(draw() * len(kinds))]
+        place = kind[int(draw() * len(kind))]
         arrival = 1 + int(draw() * place.seen)
         micros = terrain.nanos / 1000 / _LONGEST * _SPREAD ** -draw()
         pauses.append(Pause(place.pid, place.execs, place.address, arrival, max(1, int(micros))))

@@ -22,6 +22,13 @@
 
 struct bl_place bl_places[BL_PLACES] __aligned(PAGE_SIZE);
 
+/* Who was last at some 64 bytes of shared memory, to read and to write. */
+static struct bl_visit {
+	u64	line;
+	struct bl_place *read;
+	struct bl_place *wrote;
+} visits[BL_VISITS];
+
 static struct bl_place *find_place(u32 pid, u32 execs, u64 ip)
 {
 	u32 i, first = hash_64(ip ^ ((u64)pid << 48), ilog2(BL_PLACES));
@@ -36,12 +43,12 @@ static struct bl_place *find_place(u32 pid, u32 execs, u64 ip)
 }
 
 /* The running task arrived at a place: a system call @nr, or -1 for memory. */
-void bl_count_place(struct pt_regs *regs, int nr)
+static struct bl_place *count(struct pt_regs *regs, int nr)
 {
 	struct bl_place *place = find_place(current->pid, current->self_exec_id, regs->ip);
 
 	if (!place || !bl_arrives(&place->last, regs))
-		return;
+		return NULL;
 	if (!place->seen++) {
 		place->ip = regs->ip;
 		place->pid = current->pid;
@@ -50,8 +57,47 @@ void bl_count_place(struct pt_regs *regs, int nr)
 		strscpy(place->comm, current->comm, sizeof(place->comm));
 		bl_find_spot(&place->spot, regs->ip);
 	}
-	if (nr_running() > 1)
+	return place;
+}
+
+/* The order of a call matters when another task could have run instead. */
+void bl_count_call(struct pt_regs *regs, int nr)
+{
+	struct bl_place *place = count(regs, nr);
+
+	if (place && nr_running() > 1)
 		place->contested++;
+}
+
+static void meet(struct bl_place *here, struct bl_place *there)
+{
+	if (there && there->pid != here->pid) {
+		here->contested++;
+		there->contested++;
+	}
+}
+
+/*
+ * The order of an access to memory matters when another task was at the same
+ * 64 bytes last, and one of the two wrote.
+ */
+static void count_access(struct pt_regs *regs, u64 address, bool writes)
+{
+	u64 line = address / 64;
+	struct bl_visit *last = &visits[hash_64(line, ilog2(BL_VISITS))];
+	struct bl_place *here = count(regs, -1);
+
+	if (!here)
+		return;
+	if (last->line != line)
+		*last = (struct bl_visit){ .line = line };
+	meet(here, last->wrote);
+	if (writes) {
+		meet(here, last->read);
+		last->wrote = here;
+	} else {
+		last->read = here;
+	}
 }
 
 void bl_print_places(void)
@@ -115,6 +161,7 @@ void bl_learn(void)
 	struct task_struct *p;
 
 	memset(bl_places, 0, sizeof(bl_places));
+	memset(visits, 0, sizeof(visits));
 	for_each_process(p)
 		if (p->mm)
 			close_shared(p->mm);
@@ -122,7 +169,7 @@ void bl_learn(void)
 }
 
 /* A page fault in user space. True: the page was one that we had closed. */
-bool bl_shared_fault(struct pt_regs *regs, unsigned long address)
+bool bl_shared_fault(struct pt_regs *regs, unsigned long address, bool writes)
 {
 	struct bl_task *me = &current->bl;
 	unsigned long *slot;
@@ -134,7 +181,7 @@ bool bl_shared_fault(struct pt_regs *regs, unsigned long address)
 	if (!pte || (pte_val(*pte) & _PAGE_USER))
 		return false;
 	if (!me->opened) {
-		bl_count_place(regs, -1);
+		count_access(regs, PFN_PHYS(pte_pfn(*pte)) | (address & ~PAGE_MASK), writes);
 		bl_step(regs);
 	}
 	/* an instruction may need some pages, a long string many in a row */

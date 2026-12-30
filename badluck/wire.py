@@ -65,7 +65,9 @@ class Spot:
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """An address at which a task can affect others. `call` is the system call, -1 for shared memory."""
+    """An address at which a task can affect others. `call` is the system call, -1 for shared memory.
+
+    A task was `seen` there so often, and `contested` times its order with another one mattered."""
 
     pid: int
     execs: int

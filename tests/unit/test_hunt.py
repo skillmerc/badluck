@@ -1,13 +1,13 @@
 from badluck.hunt import Terrain, plan
 from badluck.wire import End, Place, Spot
 
-PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/badluck/x", n), "x") for n in range(40))
+PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
 
 
 def test_a_number_always_means_the_same_future() -> None:
     # Written down once: a change here would make every line that a user kept mean something else.
-    assert str(plan(9, TERRAIN)) == "seed=9 rand=9 pauses=102.2:40000e*3+483,100.2:400000*1+432,100.2:400003*3+1157"
+    assert str(plan(9, TERRAIN)) == "seed=9 rand=9 pauses=102.2:400005*6+9777,102.2:400023*3+1439,101.2:400001*1+854"
 
 
 def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
@@ -28,7 +28,7 @@ def test_the_first_futures_have_no_pauses() -> None:
 
 def test_what_lessons_teach() -> None:
     def place(call: int, seen: int, contested: int, address: int = 0x40) -> Place:
-        return Place(100, 2, address, call, seen, contested, Spot("/badluck/x", address), "x")
+        return Place(100, 2, address, call, seen, contested, Spot("/case/x", address), "x")
 
     fcntl, getpid, memory = 72, 39, -1
     first = End("done", 0, 9, 9, 5_000_000, "0" * 16, "0" * 16, "")
