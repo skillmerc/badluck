@@ -1,0 +1,4 @@
+#!/bin/sh
+# Four threads do sixty jobs. That takes a millisecond, or for ever.
+point
+./pool

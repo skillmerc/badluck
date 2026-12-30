@@ -1,10 +1,11 @@
-# Makes a release: the boot disk with the kernel, the SQLite programs of the example, and the sources that belong to
-# the binaries. Started by hand, with the name of the tag.
+# Makes the release that `badluck` and the examples fetch their binaries from: the boot disk with the kernel, the
+# programs, and the sources that belong to them. Started by hand. badluck/kernel.py and examples/*/*.sha256 then have to
+# name what came out.
 name: release
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: "for example v0.1.0", required: true }
+      tag: { description: "for example kernel-1", required: true }
 permissions:
   contents: write
 
@@ -16,7 +17,7 @@ jobs:
   release:
     needs: kernel
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -26,9 +27,14 @@ jobs:
             examples/sqlite-wal-reset/build "$version"
             mv examples/sqlite-wal-reset/sqlite3 "files/sqlite3-$version"
           done
+          for version in 2.40 2.41; do
+            examples/glibc-lost-wakeup/build "$version"
+            mv examples/glibc-lost-wakeup/pool "files/pool-$version"
+            mv "/tmp/glibc-$version.tar.xz" files
+          done
       - run: kernel/sources.sh files
       - run: cd files && sha256sum -- * | tee SHA256SUMS
-      - run: gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "badluck $TAG" --notes-file kernel/RELEASE.md
+      - run: gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file kernel/RELEASE.md
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}

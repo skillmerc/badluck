@@ -1,9 +1,10 @@
+*.raw
+.*_cache/
 .venv/
 __pycache__/
-.*_cache/
-*.raw
-examples/sqlite-wal-reset/sqlite3
 dev/
 dist/
+examples/glibc-lost-wakeup/pool
+examples/sqlite-wal-reset/sqlite3
 tests/e2e/cases/spin/spin
 tests/e2e/cases/threads/threads

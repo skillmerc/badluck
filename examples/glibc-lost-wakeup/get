@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Fetch the "pool" that our CI made with ./build. A future names places in a program by their addresses, so the README's
+# future needs the very same file. Usage: get [version], 2.40 (has the bug) or 2.41 (has the fix)
+set -euo pipefail
+cd "$(dirname "$0")"
+name=pool-${1:-2.40}
+curl -fsSL -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-1/$name"
+grep " $name\$" pool.sha256 | sha256sum -c -
+chmod +x "$name"
+mv "$name" pool
