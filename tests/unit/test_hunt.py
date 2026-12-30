@@ -1,4 +1,13 @@
-from badluck.hunt import Terrain, plan
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+from typing import cast
+
+import virtax
+
+from badluck.future import Future
+from badluck.hunt import Hunt, Terrain, plan
+from badluck.lab import Lab
 from badluck.wire import End, Lesson, Place, Spot
 
 PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
@@ -40,3 +49,29 @@ def test_what_lessons_teach() -> None:
         ]
     )
     assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000)
+
+
+class Quick:
+    """A lab, and a clone of it, in which every future ends well at once."""
+
+    async def with_clone(self, _: virtax.Point, use: Callable[["Quick"], Awaitable[End]]) -> End:
+        return await use(self)
+
+    async def run(self, _: Future) -> End:
+        return End("done", 0, 1, 1, 1000, "0" * 16, "0" * 16, "")
+
+    async def learn(self, future: Future, _: int) -> Lesson:
+        return Lesson(await self.run(future), PLACES, 0, 1000)
+
+
+def test_a_hunt_ends_when_its_time_is_over() -> None:
+    hunt = Hunt(cast(Lab, Quick()), cast(virtax.Point, None), workers=2)
+
+    async def go() -> None:
+        async for _ in hunt.go(seconds=0.2, most=10**9):
+            raise AssertionError("nothing fails here")
+
+    begun = time.monotonic()
+    asyncio.run(go())
+    assert hunt.lived > 8
+    assert time.monotonic() - begun < 5

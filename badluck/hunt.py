@@ -15,6 +15,7 @@ import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
+from itertools import takewhile
 
 import virtax
 
@@ -99,7 +100,7 @@ class Hunt:
     async def go(self, *, seconds: float, most: int) -> AsyncGenerator[Found]:
         """Tell each future that fails as soon as it does. Ends after `seconds`, or when `most` futures were lived."""
         self._begun = time.monotonic()
-        in_time = (number for number in range(_LESSONS, most) if self._clock() < seconds)
+        in_time = takewhile(lambda _: self._clock() < seconds, range(_LESSONS, most))
         for numbers in (range(min(1, most)), range(1, min(_LESSONS, most)), in_time):
             async with aclosing(at_a_time(self._workers, map(self._live, numbers))) as ends:
                 async for found in ends:

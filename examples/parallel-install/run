@@ -1,0 +1,9 @@
+#!/bin/sh
+# Two jobs of a parallel make put their files into the same new directory.
+echo one > 1
+echo two > 2
+
+point
+install -D 1 out/lib/1 & one=$!
+install -D 2 out/lib/2 & two=$!
+wait $one && wait $two
