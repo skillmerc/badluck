@@ -1,31 +1,49 @@
 # Try badluck without a server: fork this repository, open "Actions", choose "try it" and press "Run workflow".
-# It installs a virtax on GitHub's own machine, and then does what the README says, word for word.
+# It installs a virtax on GitHub's own machine, does what the README says word for word, and hunts for the README's two
+# bugs from nothing. What it found is on the summary page of the run.
 name: try it
 on:
   workflow_dispatch:
     inputs:
-      minutes: { description: "how long to hunt for the SQLite bug, 0 for not at all", default: "30" }
+      minutes: { description: "the longest that a hunt may take", default: "30" }
 permissions:
   contents: read
+env:
+  # what this was tested with last
+  VIRTAX_RELEASE: 0.1.27
+  PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
+  MINUTES: ${{ inputs.minutes }}
 
 jobs:
-  try:
+  readme:
+    name: the README, word for word
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Install a one-server virtax on this machine
         run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
-      - name: The README, word for word
-        run: python3 ci/readme.py README.md
+      - name: Do what the README says
+        run: ci/show.sh python3 -u ci/readme.py README.md
       - name: Find, shrink, replay and explain a small failure
         run: |
           python3 -m venv ~/venv && ~/venv/bin/pip install -q .
-          ~/venv/bin/badluck hunt examples/counter || [ $? = 1 ]
-      - name: Find the SQLite bug from nothing
-        if: inputs.minutes != '0'
+          ci/show.sh ~/venv/bin/badluck hunt examples/counter || [ $? = 1 ]
+
+  hunt:
+    name: ${{ matrix.example }}, from nothing
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [sqlite-wal-reset, glibc-lost-wakeup]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install a one-server virtax on this machine
+        run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
+      - name: Hunt
         run: |
-          examples/sqlite-wal-reset/get
-          ~/venv/bin/badluck hunt examples/sqlite-wal-reset --minutes "$MINUTES" || [ $? = 1 ]
-        env:
-          MINUTES: ${{ inputs.minutes }}
+          python3 -m venv ~/venv && ~/venv/bin/pip install -q .
+          examples/${{ matrix.example }}/get
+          ci/show.sh ~/venv/bin/badluck hunt examples/${{ matrix.example }} --minutes "$MINUTES" || [ $? = 1 ]

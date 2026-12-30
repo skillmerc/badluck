@@ -10,42 +10,54 @@ jobs:
     uses: ./.github/workflows/kernel.yml
 
   hunt:
-    name: SQLite ${{ matrix.version }}
+    name: badluck, ${{ matrix.example }} with ${{ matrix.version }}
     needs: kernel
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        # the last release with the bug, and the first without it
-        version: [3.51.2, 3.51.3]
+        # of each program the last release with the bug, and the first without it
+        include:
+          - { example: sqlite-wal-reset, version: 3.51.2, bug: true }
+          - { example: sqlite-wal-reset, version: 3.51.3, bug: false }
+          - { example: glibc-lost-wakeup, version: "2.40", bug: true }
+          - { example: glibc-lost-wakeup, version: "2.41", bug: false }
+    env:
+      CASE: examples/${{ matrix.example }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
-      - run: examples/sqlite-wal-reset/build ${{ matrix.version }}
-      - run: badluck hunt examples/sqlite-wal-reset --minutes 30 --all | tee found.txt || [ "${PIPESTATUS[0]}" = 1 ]
-      - run: grep '^[0-9]* futures in' found.txt | sed 's/^/SQLite ${{ matrix.version }}, badluck, /' >> "$GITHUB_STEP_SUMMARY"
-      - name: The bug is found, and found again in every clone
-        if: matrix.version == '3.51.2'
-        run: grep '^100 of 100 clones:' found.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: $CASE/build ${{ matrix.version }}
+      - run: badluck hunt "$CASE" --minutes 30 --all | tee found || [ "${PIPESTATUS[0]}" = 1 ]
+      - run: grep '^[0-9]* futures in' found | sed 's/^/${{ matrix.example }} ${{ matrix.version }}, /' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Each failure is there again, in every one of 100 clones
+        if: matrix.bug
+        run: |
+          grep '^  seed=' found | sort -u | while read -r future; do
+            badluck replay "$CASE" "$future" --times 100 || [ $? = 1 ]
+          done | grep ' clones: ' | tee -a again "$GITHUB_STEP_SUMMARY"
+          grep -q '^100 of 100 clones: ' again
+          ! grep -v '^100 of 100 clones: ' again
       - name: Nothing is found where nothing is
-        if: matrix.version == '3.51.3'
-        run: grep ', 0 failed\.$' found.txt
+        if: ${{ !matrix.bug }}
+        run: grep ', 0 failed\.$' found
 
   plain-loop:
-    name: The plain way, ${{ matrix.machine }}
+    name: in a loop, ${{ matrix.example }}, machine ${{ matrix.machine }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
       matrix:
+        example: [sqlite-wal-reset, glibc-lost-wakeup]
         machine: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
-      - run: examples/sqlite-wal-reset/build 3.51.2
-      - run: bench/plain-loop.sh examples/sqlite-wal-reset 1800 24 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: examples/${{ matrix.example }}/build
+      - run: bench/plain-loop.sh examples/${{ matrix.example }} 1800 24 | tee -a "$GITHUB_STEP_SUMMARY"
 
   timings:
     needs: kernel
@@ -55,5 +67,6 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/badluck
         with: { virtax: true }
-      - run: examples/sqlite-wal-reset/build 3.51.2
+      - run: examples/sqlite-wal-reset/build
       - run: python bench/timings.py examples/sqlite-wal-reset "$BADLUCK_KERNEL" 200 20 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python bench/timings.py tests/e2e/images/postgres "$BADLUCK_KERNEL" 200 10 | tee -a "$GITHUB_STEP_SUMMARY"

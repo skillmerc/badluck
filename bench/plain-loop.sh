@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The obvious way to look for a rare failure: the same case in a loop, natively, many at a time.
+# The obvious way to look for a rare failure: the same case in a loop, natively, many at a time. A run that takes a
+# minute has failed.
 # Usage: bench/plain-loop.sh <case> <seconds> <loops>
 set -euo pipefail
 case=$(realpath "$1") seconds=$2 loops=$3
@@ -13,7 +14,7 @@ one_loop() {
   local runs=0 failures=0
   while [ "$SECONDS" -lt "$seconds" ]; do
     cp -r "$case" "$work/$1"
-    (cd "$work/$1" && ./run > said 2>&1) || { failures=$((failures + 1)); tail -n 1 "$work/$1/said" >&2; }
+    (cd "$work/$1" && timeout 60 ./run > said 2>&1) || { failures=$((failures + 1)); tail -n 1 "$work/$1/said" >&2; }
     rm -rf "${work:?}/$1"
     runs=$((runs + 1))
   done

@@ -31,7 +31,7 @@ ignore = ["PLR0913", "PLR2004", "SIM905"]
 
 [tool.mypy]
 strict = true
-files = ["bench", "badluck", "tests"]
+files = ["bench", "badluck", "ci", "tests"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

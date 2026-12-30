@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       matrix:
-        machine: [1, 2, 3, 4]
+        machine: [1, 2, 3, 4, 5, 6]
     env:
       BADLUCK_TRACES: ${{ github.workspace }}/seen/traces
     steps:
@@ -66,4 +66,4 @@ jobs:
         with: { pattern: seen-* }
       - run: sort seen-*/processor | uniq -c | tee -a "$GITHUB_STEP_SUMMARY"
       - run: sort seen-*/traces | uniq -c | tee counts
-      - run: "! grep -v '^ *4 ' counts"
+      - run: "! grep -v '^ *6 ' counts"

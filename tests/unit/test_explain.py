@@ -73,6 +73,22 @@ def test_a_story(tmp_path: Path) -> None:
     ]
 
 
+def test_a_long_story_is_told_in_short(tmp_path: Path) -> None:
+    future = Future(1, 1, (Pause(107, 3, 0x40, 2, 2000),))
+    held = [Held(3, 0, False, "copy", (Spot("/bin/copy", 0x40),))]
+    events = [Event(n, n * 100_000, "enter", 105 + n % 2, 202, 0x60, "pool") for n in range(20)]
+    told = list(story(future, held, events, Symbols(tmp_path)))
+    assert told[2:9] == [
+        "0.000 ms  pool (task 105): futex",
+        "0.100 ms  pool (task 106): futex",
+        "0.200 ms  pool (task 105): futex",
+        "... 14 more turns ...",
+        "1.700 ms  pool (task 106): futex",
+        "1.800 ms  pool (task 105): futex",
+        "1.900 ms  pool (task 106): futex",
+    ]
+
+
 def test_a_verdict(tmp_path: Path) -> None:
     moment = Moment(5, 1_200_000, 106, 18, "sell", (Spot("/bin/sell", 0x60),))
     assert list(verdict(Decision(moment, 21), Symbols(tmp_path))) == [

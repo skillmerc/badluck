@@ -15,6 +15,7 @@ from .future import Future
 from .wire import End, Event, Held, Spot, Wire
 
 _HOME = "/case/"  # where a case's files are in the machine
+_MOST_TURNS = 8  # that are told of one pause
 
 
 def _address_of(binary: Path, offset: int) -> int | None:
@@ -74,6 +75,18 @@ def _work(events: Iterable[Event]) -> str:
     return ", ".join(name if times == 1 else f"{name} x {times}" for name, times in calls.items())
 
 
+def _turns(events: Iterable[Event]) -> list[str]:
+    """Which task ran when, and what it did. When there were many turns, the first and the last few."""
+    turns = []
+    for pid, group in groupby(events, key=lambda event: event.pid):
+        turn = list(group)
+        if work := _work(turn):
+            turns.append(f"{_millis(turn[0].nanos)}  {turn[0].program} (task {pid}): {work}")
+    if len(turns) > _MOST_TURNS:
+        return [*turns[:3], f"... {len(turns) - 6} more turns ...", *turns[-3:]]
+    return turns
+
+
 async def explain(wire: Wire, future: Future, symbols: Symbols) -> tuple[End, list[str]]:
     """Let a clone live a future, ask it what happened during the pauses, and tell that."""
     end = await wire.run(future)
@@ -99,10 +112,7 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
         yield from symbols.stack(what.stack)
         until = what.nanos + pause.micros * 1000
         during = [e for e in events if what.nanos <= e.nanos <= until and e.pid not in (0, pause.pid)]
-        for pid, group in groupby(during, key=lambda event: event.pid):
-            turn = list(group)
-            if work := _work(turn):
-                yield f"{_millis(turn[0].nanos)}  {turn[0].program} (task {pid}): {work}"
+        yield from _turns(during)
         yield f"{_millis(until)}  {who} goes on"
     for pause, what in zip(future.pauses, held, strict=True):
         if not what.stack:

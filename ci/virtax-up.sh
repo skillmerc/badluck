@@ -6,7 +6,7 @@ set -euo pipefail
 
 dir=${1:-$HOME/virtax-one}
 size=${VIRTAX_POOL_SIZE:-48GiB}
-release=${VIRTAX_RELEASE:-latest}
+release=${VIRTAX_RELEASE:-latest}  # or a number, as 0.1.27
 
 [ -e /dev/kvm ] || { echo "no /dev/kvm on this machine" >&2; exit 1; }
 
@@ -25,6 +25,7 @@ if ! ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$USER@$address" '
   ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$USER@$address" 'sudo -n true'
 fi
 
+[ "$release" = latest ] || export VIRTAX_VERSION=$release
 mkdir -p "$dir" && cd "$dir"
 [ -x virtax-install ] || curl -fsSL https://storage.googleapis.com/virtax-releases/install-virtax-install.sh | sh
 cat > cluster.toml <<TOML
