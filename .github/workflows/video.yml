@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       matrix:
-        part: [sqlite, glibc]
+        part: [sqlite, install, glibc]
     steps:
       - uses: actions/checkout@v5
       - run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh

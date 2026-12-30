@@ -14,7 +14,7 @@ export PATH=$work/bin:$PATH
 one_loop() {
   local runs=0 failures=0
   while [ "$SECONDS" -lt "$seconds" ]; do
-    cp -r "$case" "$work/$1"
+    cp -R "$case" "$work/$1"
     (cd "$work/$1" && timeout 60 ./run > said 2>&1) || { failures=$((failures + 1)); tail -n 1 "$work/$1/said" >&2; }
     rm -rf "${work:?}/$1"
     runs=$((runs + 1))

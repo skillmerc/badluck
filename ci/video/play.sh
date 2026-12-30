@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# What is recorded for the video: real commands on a real virtax, and a word in between. Usage: play.sh sqlite|glibc
+# What is recorded for the video: real commands on a real virtax, and a word in between. Usage: play.sh <part>
 # cut.py then takes the waiting out.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit
 
-say() { printf '\n\033[1;36m# %s\033[0m\n' "$1"; }
+say() { printf '\n\033[1;33m# %s\033[0m\n' "$1"; }
 
 run() {
   printf '\n\033[1;32m$\033[0m '
@@ -21,6 +21,12 @@ case $1 in
     say "badluck boots the shop once and takes a virtax point. Every clone of it lives another future."
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
+    ;;
+  install)
+    say "Two jobs of a parallel make, on Ubuntu 26.04 as it is delivered. Nothing here is ours."
+    run "tail -n 5 examples/parallel-install/run"
+    run "badluck hunt examples/parallel-install"
+    say "install -D saw that a directory is missing, and fails because the other one has made it by now."
     ;;
   glibc)
     say "Another one: four threads, two condition variables, by the book. It cannot hang."

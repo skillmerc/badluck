@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Make the video from the two recordings, the title, the figure of the README and the end. Usage: make.sh <directory with
-# sqlite.cast and glibc.cast> <out.mp4>. Needs agg, ffmpeg and rsvg-convert.
+# Make the video from the recordings, the title, the figure of the README and the end. Usage: make.sh <directory with
+# the .cast files> <out.mp4>. Needs agg, ffmpeg and rsvg-convert.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 casts=$(realpath "$1") out=$(realpath "$2")
@@ -18,7 +18,7 @@ clip() { # name, seconds or nothing, what ffmpeg reads
 }
 
 still() { # name, seconds, svg
-  rsvg-convert -w 1800 "$3" -o "$1.png"
+  rsvg-convert -w 1800 --background-color "#fcfbf8" "$3" -o "$1.png"
   clip "$1" "$2" -loop 1 -i "$1.png"
 }
 
@@ -32,6 +32,7 @@ terminal() { # name
 still title 4 "$here/title.svg"
 terminal sqlite
 still figure 14 "$here/../../docs/futures.svg"
+terminal install
 terminal glibc
 still end 5 "$here/end.svg"
 ffmpeg -v error -y -f concat -i list -c copy -movflags +faststart "$out"
