@@ -62,6 +62,18 @@ jobs:
           name: seen-${{ matrix.machine }}
           path: seen
 
+  action:
+    name: as a step of any workflow
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - id: hunt
+        uses: ./
+        with: { case: examples/mkdir-lock }
+        continue-on-error: true
+      - run: test "${{ steps.hunt.outcome }}" = failure  # a hunt that finds something fails the job
+
   agree:
     name: all machines saw the same
     needs: images

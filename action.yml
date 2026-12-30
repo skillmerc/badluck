@@ -1,0 +1,34 @@
+# badluck in the workflow of any repository. The machine of the job gets a virtax of its own, so this needs no server
+# and no key:
+#
+#   runs-on: ubuntu-26.04
+#   steps:
+#     - uses: actions/checkout@v5
+#     - uses: skillmerc/badluck@main
+#       with: { case: tests/my-case }
+name: badluck
+description: Look for a future in which a test fails, and explain it
+inputs:
+  case:
+    description: the directory of the test, with a program "run" in it
+    required: true
+  minutes:
+    description: the longest that the hunt may take
+    default: "10"
+runs:
+  using: composite
+  steps:
+    - name: Install a one-server virtax on this machine
+      shell: bash
+      run: sudo chmod 666 /dev/kvm && "$GITHUB_ACTION_PATH/ci/virtax-up.sh"
+      env:
+        VIRTAX_RELEASE: 0.1.27
+    - name: Install badluck
+      shell: bash
+      run: python3 -m venv ~/badluck && ~/badluck/bin/pip install -q -c "$GITHUB_ACTION_PATH/ci/tested-with.txt" "$GITHUB_ACTION_PATH"
+    - name: Hunt
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/ci/show.sh" ~/badluck/bin/badluck hunt "$CASE" --minutes "$MINUTES"'
+      env:
+        CASE: ${{ inputs.case }}
+        MINUTES: ${{ inputs.minutes }}

@@ -7,8 +7,8 @@ import os
 import urllib.request
 from pathlib import Path
 
-_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-1/badluck-boot.raw"
-_SHA256 = "58a224be4c92cd9894bf5e0a7b0048f475879c146991307c6793df6d608e05e7"
+_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-2/badluck-boot.raw"
+_SHA256 = "6f81b90139fd27fa6e1d590e718d83f75c9fb4e78a20316c229fa5a1c7304b2e"
 
 
 def boot_disk(given: Path | None, *, url: str = _URL, sha256: str = _SHA256) -> Path:
