@@ -87,7 +87,9 @@ def test_clones_with_the_same_future_are_the_same_to_the_last_bit_of_memory() ->
     assert int(ends[0].memory, 16) != 0
 
 
-@pytest.mark.parametrize("directory", [CASES / "senses", EXAMPLES / "mkdir-lock"], ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "directory", [CASES / "senses", CASES / "proc", EXAMPLES / "mkdir-lock"], ids=lambda path: path.name
+)
 def test_a_future_does_not_depend_on_the_boot(directory: Path) -> None:
     """Forty new machines, and always some at a time, so that they get in each other's way."""
 
