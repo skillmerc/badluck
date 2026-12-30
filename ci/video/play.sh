@@ -30,11 +30,12 @@ case $1 in
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
     say "In 30 minutes one machine finds 8 such futures. Each is there again, 100 times of 100."
     ;;
-  glibc)
-    say "Another one: four threads, two condition variables, by the book. It cannot hang."
-    run "sed -n '21,35p' examples/glibc-lost-wakeup/pool.c"
-    run "badluck hunt examples/glibc-lost-wakeup"
-    say "With glibc 2.40 it can. pthread_cond_signal loses a wakeup. Reported in 2020, fixed in 2025."
-    say "All that is needed is the line. The same trace comes out on any server, AMD or Intel."
+  postgres)
+    say "The last one is in Postgres. Two clerks write invoices, and SERIALIZABLE promises that no number is there twice."
+    run "sed -n '26,37p' examples/postgres-serializable/run"
+    run "badluck hunt examples/postgres-serializable"
+    say "One clerk found the book empty, and is about to note that he looked. In that moment the other one writes."
+    say "This was in Postgres from 2011 on. The fix, in August 2026, is right behind the line that you see: look again."
+    say "All that is needed is the line that starts with seed. It fails like this on any server, AMD or Intel."
     ;;
 esac
