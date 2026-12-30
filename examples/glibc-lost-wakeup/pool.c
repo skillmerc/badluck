@@ -1,15 +1,15 @@
 /*
- * A pool of threads, as in every textbook. main gives it one job after the
- * other and waits for each. Every wait is in a loop, and whatever is changed is
- * changed and signalled with the mutex held. So this ends, unless a signal is
- * lost.
+ * A pool of threads, as in every textbook. main gives it three jobs at a time
+ * and waits until they are done. Every wait is in a loop, and whatever is
+ * changed is changed and signalled with the mutex held. So this ends, unless a
+ * signal is lost.
  */
 #include <gnu/libc-version.h>
 #include <pthread.h>
 #include <stdio.h>
 
 #define WORKERS	4
-#define JOBS	60
+#define ROUNDS	20
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t more = PTHREAD_COND_INITIALIZER, less = PTHREAD_COND_INITIALIZER;
@@ -31,6 +31,22 @@ static void *work(void *unused)
 	return unused;
 }
 
+static void give_a_job(void)
+{
+	pthread_mutex_lock(&mutex);
+	given++;
+	pthread_cond_signal(&more);
+	pthread_mutex_unlock(&mutex);
+}
+
+static void wait_for_all(void)
+{
+	pthread_mutex_lock(&mutex);
+	while (done < given)
+		pthread_cond_wait(&less, &mutex);
+	pthread_mutex_unlock(&mutex);
+}
+
 int main(void)
 {
 	pthread_t worker;
@@ -39,13 +55,10 @@ int main(void)
 	printf("glibc %s\n", gnu_get_libc_version());
 	for (int i = 0; i < WORKERS; i++)
 		pthread_create(&worker, NULL, work, NULL);
-	for (int i = 0; i < JOBS; i++) {
-		pthread_mutex_lock(&mutex);
-		given++;
-		pthread_cond_signal(&more);
-		while (done < given)
-			pthread_cond_wait(&less, &mutex);
-		pthread_mutex_unlock(&mutex);
+	for (int i = 0; i < ROUNDS; i++) {
+		for (int j = 0; j < 3; j++)
+			give_a_job();
+		wait_for_all();
 	}
 	printf("%d jobs done\n", done);
 	return 0;

@@ -23,7 +23,7 @@ case $1 in
     say "Both have looked before either made it. The kernel refuses the second one, and mkdir says that all is well."
     ;;
   sqlite)
-    say "Now a rare one. A shop keeps its books in SQLite. One program sells, another copies the log into the database."
+    say "Now a rare one. A shop keeps its books in SQLite. One program sells, one copies the log into the database."
     run "tail -n 8 examples/sqlite-wal-reset/run"
     say "120 must be sold. In a loop, 3 runs of 4,086,494 lost some. Nobody will ever see one of them again."
     run "badluck hunt examples/sqlite-wal-reset"
@@ -31,11 +31,11 @@ case $1 in
     say "In 30 minutes one machine finds 13 such futures. Each is there again, 100 times of 100."
     ;;
   postgres)
-    say "The last one is in Postgres. Two clerks write invoices, and SERIALIZABLE promises that no number is there twice."
+    say "The last one is in Postgres. Two clerks write invoices. SERIALIZABLE promises that no number comes twice."
     run "sed -n '26,37p' examples/postgres-serializable/run"
     run "badluck hunt examples/postgres-serializable"
     say "One clerk found the book empty, and is about to note that he looked. In that moment the other one writes."
-    say "This was in Postgres from 2011 on. The fix, in August 2026, is right behind the line that you see: look again."
+    say "This was in Postgres from 2011 on. The fix, in August 2026, is right behind the line you see: look again."
     say "All that is needed is the line that starts with seed. It fails like this on any server, AMD or Intel."
     ;;
 esac
