@@ -1,0 +1,208 @@
+"""All that groundhog asks of virtax: disks, one machine that boots, one point, and many clones of it.
+
+A machine here is a plain `efi` machine without a network: a network would let the outside in. It has two disks. "boot"
+is groundhog's own: the kernel, and an empty file system that is the same everywhere. "files" is an archive of all that
+the machine shall find in that file system: the case's image, and the case itself in /groundhog. The machine unpacks it
+after it has been sealed. A file system that was made in the outside world would be a little different each time.
+
+All that a lab makes carries its tags, so what a killed run leaves behind can be found and removed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import gzip
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import TypeVar
+
+import virtax
+
+from .case import DEFAULT_IMAGE, Case
+from .wire import Gone, Wire
+
+T = TypeVar("T")
+
+_TAG = "groundhog"
+_PIECE = virtax.MiB
+_LARGEST_ARCHIVE = 4 * virtax.GiB  # and what is not used costs nothing
+_WAITS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0)
+
+_FILL_BOOT = "gunzip > /dev/vdb && sync"
+_FILL_FILES = """
+set -eo pipefail
+mkdir -p /system/groundhog
+tar -x -C /system/groundhog
+cd /system
+touch -d @0 . groundhog
+{
+  find . -xdev ! -path ./lost+found | sort | cpio -o -H newc --renumber-inodes --ignore-devno
+  head -c 1048576 /dev/zero
+} > /dev/vdc
+sync
+"""
+
+Disks = Mapping[str, virtax.DiskId]
+"""The disks of a machine by the names that it has them by."""
+
+
+class Lab:
+    def __init__(self, client: virtax.AsyncClient, name: str = "lab") -> None:
+        self._client = client
+        self._tags = (_TAG, f"{_TAG}-{name}")
+        self._made = 0
+        self.lost = 0
+
+    async def point(self, kernel: Path, case: Case) -> virtax.Point:
+        """Boot the case's machine and take a point of it at the moment where the futures begin."""
+        async with self.boot(await self.disks(kernel, case), case) as machine:
+            return await self._client.machine.capture(machine, name=self._name("point"), tags=self._tags, wait=True)
+
+    async def disks(self, kernel: Path, case: Case) -> Disks:
+        """The disks that every machine of the case gets copies of. A small helper machine fills them."""
+        client, tags = self._client, self._tags
+        content = await asyncio.to_thread(kernel.read_bytes)
+        boot, files, system = await asyncio.gather(
+            client.disk.create(_size_of_disk(content), name=self._name("boot"), tags=tags, wait=True),
+            client.disk.create(_LARGEST_ARCHIVE, name=self._name("files"), tags=tags, wait=True),
+            client.disk.from_image(case.image, name=self._name("system"), tags=tags, wait=True),
+        )
+        helper = await client.machine.create(
+            await client.image.oci(DEFAULT_IMAGE, name=self._name("helper"), tags=tags),
+            cpus=1,
+            memory=256 * virtax.MiB,
+            name=self._name("helper"),
+            tags=tags,
+            devices=[
+                virtax.BlockDevice(name="new-boot", disk=boot.id),
+                virtax.BlockDevice(name="new-files", disk=files.id),
+                virtax.BlockDevice(name="system", disk=system.id, mount_at="/system"),
+            ],
+            args=["sleep", "3600"],
+        )
+        try:
+            await client.machine.until(helper, "running")
+            await self._run(helper, _FILL_BOOT, await asyncio.to_thread(gzip.compress, content, 1))
+            await self._run(helper, _FILL_FILES, case.archive())
+        finally:
+            await self._drop(helper, keep=(boot.id, files.id))
+        return {"boot": boot.id, "files": files.id}
+
+    @asynccontextmanager
+    async def boot(self, disks: Disks, case: Case) -> AsyncIterator[virtax.Placed]:
+        """A machine that has booted from these disks and stands at the point."""
+
+        def start(disk: virtax.DiskId) -> virtax.FromEfi:
+            return virtax.FromEfi(disk=disk)
+
+        async with self._machine("origin", disks, start, cpus=1, memory=case.memory) as (machine, wire):
+            await wire.until_point()
+            yield machine
+
+    @asynccontextmanager
+    async def clone(self, point: virtax.Point) -> AsyncIterator[Wire]:
+        """A new machine that stands at the point and waits to be told its future."""
+
+        def start(disk: virtax.DiskId) -> virtax.FromPoint:
+            return virtax.FromPoint(point=point.id, disk=disk)
+
+        async with self._machine("clone", {disk.name: disk.disk for disk in point.disks}, start) as (_, wire):
+            yield wire
+
+    @asynccontextmanager
+    async def _machine(
+        self,
+        what: str,
+        disks: Disks,
+        start: Callable[[virtax.DiskId], virtax.FromEfi | virtax.FromPoint],
+        *,
+        cpus: int | None = None,
+        memory: int | None = None,
+    ) -> AsyncIterator[tuple[virtax.Placed, Wire]]:
+        """A running machine on copies of `disks`, and the wire to it. Afterwards both the machine and the copies go."""
+        copies = dict(zip(disks, await asyncio.gather(*map(self._copy, disks.values())), strict=True))
+        machine = await self._client.machine.create(
+            start(copies.pop("boot")),
+            cpus=cpus,
+            memory=memory,
+            name=self._name(what),
+            tags=self._tags,
+            devices=[virtax.BlockDevice(name=name, disk=disk) for name, disk in copies.items()],
+        )
+        try:
+            await self._client.machine.until(machine, "running")
+            async with await self._client.machine.console(machine) as console:
+                yield machine, Wire(console)
+        finally:
+            await self._drop(machine)
+
+    async def with_clone(self, point: virtax.Point, use: Callable[[Wire], Awaitable[T]]) -> T:
+        """Give a clone to `use`. Should virtax lose it on the way, another takes its place: they are all the same."""
+        for wait in _WAITS:
+            try:
+                async with self.clone(point) as wire:
+                    return await use(wire)
+            except (virtax.VirtaxError, Gone):
+                self.lost += 1
+                await asyncio.sleep(wait)
+        async with self.clone(point) as wire:
+            return await use(wire)
+
+    async def clean(self, *, everything: bool = False) -> None:
+        """Remove all that this lab made, or all that any lab ever made."""
+        client, tag = self._client, self._tags[0 if everything else 1]
+        for machine in await client.machine.list(tags=[tag]):
+            await self._drop(machine)
+        for point in await client.point.list(tags=[tag]):
+            await client.point.remove(point)
+        for disk in await client.disk.list(tags=[tag]):
+            await self._forget(disk.id)
+
+    async def _run(self, machine: virtax.Placed, script: str, given: bytes) -> None:
+        """Run a shell script in a machine, with bytes to read."""
+        async with await self._client.inside.exec(machine, ["sh", "-c", script]) as process:
+            for start in range(0, len(given), _PIECE):
+                await process.send(virtax.Chunk(bytes=given[start : start + _PIECE]))
+            await process.end()
+            said = b""
+            async for word in process:
+                if isinstance(word, virtax.Output):
+                    said += word.bytes
+                elif isinstance(word, virtax.Exited) and word.code:
+                    raise RuntimeError(f"a script in a helper machine failed:{script}\n{said.decode(errors='replace')}")
+
+    async def _copy(self, disk: virtax.DiskId) -> virtax.DiskId:
+        copy = await self._client.disk.copy(disk, name=self._name("copy"), tags=self._tags, wait=True)
+        return copy.id
+
+    async def _drop(self, machine: virtax.Placed, *, keep: Collection[virtax.DiskId] = ()) -> None:
+        """Remove a machine and its disks, but not those to `keep`."""
+        await self._client.machine.stop(machine, force=True, wait=True)
+        removed = await self._client.machine.remove(machine)
+        for disk in removed.left:
+            if disk not in keep:
+                await self._forget(disk)
+
+    async def _forget(self, disk: virtax.DiskId) -> None:
+        """Remove a disk. A worker may need a moment to let go of it."""
+        for wait in _WAITS:
+            try:
+                await self._client.disk.remove(disk)
+                return
+            except virtax.Missing:
+                return
+            except virtax.Conflict:
+                await asyncio.sleep(wait)
+        await self._client.disk.remove(disk)
+
+    def _name(self, what: str) -> str:
+        self._made += 1
+        return f"groundhog-{what}-{self._made}"
+
+
+def _size_of_disk(image: bytes) -> int:
+    """How large the disk is that this is the beginning of. Its partition table says where the last sector is."""
+    if image[512:520] != b"EFI PART":
+        raise ValueError("groundhog's kernel comes as a boot disk, and this is none")
+    return (int.from_bytes(image[544:552], "little") + 1) * 512

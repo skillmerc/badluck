@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.*_cache/
+*.raw
+examples/sqlite-wal-reset/sqlite3
+dev/
+dist/
