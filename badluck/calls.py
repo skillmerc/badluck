@@ -53,7 +53,7 @@ _PRIVATE_NAMES = """
 
 
 def name_of(call: int) -> str:
-    """The name of a system call, "memory" for an access to shared memory."""
+    """The name of a system call, "memory" for an access to memory."""
     if call < 0:
         return "memory"
     if call < len(_NAMES):

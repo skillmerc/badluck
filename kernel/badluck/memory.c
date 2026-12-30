@@ -61,17 +61,13 @@ u64 bl_hash_writable(void)
 
 	for_each_vma(vmi, vma) {
 		unsigned long address = vma->vm_start;
+		pte_t *pte;
 
-		while ((vma->vm_flags & VM_WRITE) && address < vma->vm_end) {
-			pgd_t *pgd = pgd_offset(current->mm, address);
-			unsigned int level;
-			pte_t *pte = lookup_address_in_pgd(pgd, address, &level);
-
-			if (pte && level == PG_LEVEL_4K && pte_present(*pte) &&
-			    pfn_valid(pte_pfn(*pte)))
+		if (!(vma->vm_flags & VM_WRITE))
+			continue;
+		for (; (pte = bl_next_page(current->mm, &address, vma->vm_end)); address += PAGE_SIZE)
+			if (pfn_valid(pte_pfn(*pte)))
 				hash = bl_mix(hash, hash_page(pte_pfn(*pte)));
-			address = (address | ~page_level_mask(level)) + 1;
-		}
 	}
 	return hash;
 }

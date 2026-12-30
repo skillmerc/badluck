@@ -100,10 +100,8 @@ async def _news(hunt: Hunt) -> AsyncIterator[None]:
         while True:
             await asyncio.sleep(_NEWS_EVERY)
             if hunt.terrain.places and not told:
-                shared = sum(place.call < 0 for place in hunt.terrain.places)
-                print(
-                    f"  tasks meet at {len(hunt.terrain.places)} places, {shared} of them in shared memory", flush=True
-                )
+                memory = sum(place.call < 0 for place in hunt.terrain.places)
+                print(f"  tasks meet at {len(hunt.terrain.places)} places, {memory} of them in memory", flush=True)
                 told = True
             print(f"  {hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed", flush=True)
 

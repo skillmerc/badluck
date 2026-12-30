@@ -56,6 +56,9 @@ void bl_arm(void)
 	struct bl_task *me = &current->bl;
 	int i;
 
+	bl_change_guest();
+	if (me->half.size)
+		bl_second_half(current_pt_regs());
 	if (me->steps && me->wait_at) {
 		set_trap(me->wait_at);
 	} else if (me->steps || bl.followed == current) {
@@ -148,6 +151,7 @@ static void step_done(void)
 {
 	current->bl.steps = false;
 	current->bl.wait_at = 0;
+	current->bl.half.size = 0;
 	bl_close_again();
 }
 
@@ -227,6 +231,7 @@ static void begin_pause(struct bl_pause *pause, struct pt_regs *regs)
 	pause->over = bl.now + pause->length;
 	strscpy(pause->comm, current->comm, sizeof(pause->comm));
 	bl_note_stack(&pause->stack, regs);
+	pause->halfway = bl_first_half(regs);
 	bl_note(BL_PAUSE, pause->ip, pause->length, 0);
 	bl.pause_end = bl_next_pause_end();
 	set_tsk_need_resched(current);
@@ -292,8 +297,8 @@ void bl_print_pauses(void)
 	for (i = 0; i < bl.npauses; i++) {
 		struct bl_pause *pause = &bl.pauses[i];
 
-		bl_print("@bl pause %d togo=%u event=%llu time=%llu comm=%s\n",
-			 i, pause->togo, pause->event, pause->time, pause->comm);
+		bl_print("@bl pause %d togo=%u event=%llu time=%llu halfway=%d comm=%s\n",
+			 i, pause->togo, pause->event, pause->time, pause->halfway, pause->comm);
 		bl_print_stack(&pause->stack);
 	}
 	bl_print("@bl pauses end\n");

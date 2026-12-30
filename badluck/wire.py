@@ -65,7 +65,7 @@ class Spot:
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """An address at which a task can affect others. `call` is the system call, -1 for shared memory.
+    """An address at which a task can affect others. `call` is the system call, -1 for an access to memory.
 
     A task was `seen` there so often, and `contested` times its order with another one mattered."""
 
@@ -92,10 +92,13 @@ class Event:
 
 @dataclass(frozen=True, slots=True)
 class Held:
-    """What became of a pause: when it began, and the task's call stack at that moment. Empty: it never began."""
+    """What became of a pause: when it began, and the task's call stack at that moment. Empty: it never began.
+
+    `halfway`: it began in the middle of an instruction, which had read memory by then and not yet written it."""
 
     event: int
     nanos: int
+    halfway: bool
     program: str
     stack: tuple[Spot, ...]
 
@@ -174,8 +177,8 @@ class Wire:
         begins = [number for number, line in enumerate(lines) if line.startswith("@bl pause ")]
         found = []
         for begin, end in pairwise([*begins, len(lines) - 1]):
-            event, nanos, program = (word.partition("=")[2] for word in lines[begin].split(" ", 6)[4:])
-            found.append(Held(int(event), int(nanos), program, _stack(lines[begin + 1 : end])))
+            event, nanos, halfway, program = (word.partition("=")[2] for word in lines[begin].split(" ", 7)[4:])
+            found.append(Held(int(event), int(nanos), halfway == "1", program, _stack(lines[begin + 1 : end])))
         return found
 
     @staticmethod

@@ -279,11 +279,30 @@
  	instrumentation_begin();
 -	handle_page_fault(regs, error_code, address);
 +	if (!IS_ENABLED(CONFIG_BADLUCK) || !bl_sealed || !user_mode(regs) ||
-+	    !bl_shared_fault(regs, address, error_code & X86_PF_WRITE))
++	    !bl_was_closed(regs, address, error_code & X86_PF_WRITE))
 +		handle_page_fault(regs, error_code, address);
  	instrumentation_end();
  
  	irqentry_exit(regs, state);
+--- a/arch/x86/mm/pgprot.c
++++ b/arch/x86/mm/pgprot.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0
+ 
++#include <linux/badluck.h>
+ #include <linux/export.h>
+ #include <linux/mm.h>
+ #include <asm/pgtable.h>
+@@ -54,6 +55,9 @@
+ 	if (vm_flags & VM_PKEY_BIT3)
+ 		val |= _PAGE_PKEY_BIT3;
+ #endif
++
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed && bl_closes(vm_flags))
++		val &= ~_PAGE_USER;
+ 
+ 	val = __sme_set(val);
+ 	if (val & _PAGE_PRESENT)
 --- a/drivers/block/virtio_blk.c
 +++ b/drivers/block/virtio_blk.c
 @@ -4,6 +4,7 @@
@@ -506,7 +525,17 @@
  #include <linux/slab.h>
  #include <linux/sched/autogroup.h>
  #include <linux/sched/mm.h>
-@@ -2148,6 +2149,9 @@
+@@ -1413,6 +1414,9 @@
+ 	/* Get rid of any cached register state */
+ 	deactivate_mm(tsk, mm);
+ 
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
++		bl_leave_memory();
++
+ 	/*
+ 	 * Signal userspace if we're not exiting with a core dump
+ 	 * because we want to leave the value intact for debugging
+@@ -2148,6 +2152,9 @@
  	unwind_task_init(p);
  
  	/* Perform scheduler related setup. Assign this task to a CPU. */
@@ -516,7 +545,7 @@
  	retval = sched_fork(clone_flags, p);
  	if (retval)
  		goto bad_fork_cleanup_policy;
-@@ -2253,6 +2257,10 @@
+@@ -2253,6 +2260,10 @@
  
  	/* ok, now we should be set up.. */
  	p->pid = pid_nr(pid);
@@ -642,22 +671,3 @@
  
  /*
   * The time when the last jiffy update happened. Write access must hold
---- a/mm/mmap.c
-+++ b/mm/mmap.c
-@@ -9,6 +9,7 @@
- 
- #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
- 
-+#include <linux/badluck.h>
- #include <linux/kernel.h>
- #include <linux/slab.h>
- #include <linux/backing-dev.h>
-@@ -90,6 +91,8 @@
- 	}
- 	/* remove_protection_ptes reads vma->vm_page_prot without mmap_lock */
- 	WRITE_ONCE(vma->vm_page_prot, vm_page_prot);
-+	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
-+		bl_close_new_pages(vma);
- }
- 
- /*

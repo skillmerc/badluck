@@ -38,7 +38,6 @@ int bl_sealed __read_mostly;
 struct bl_state bl;
 struct bl_entry bl_log[BL_LOG] __aligned(PAGE_SIZE);
 
-
 /* where every boot begins, later than any boot takes to get there */
 #define FIRST_MOMENT	(1000ULL * NSEC_PER_SEC)
 #define FIRST_JIFFY	(INITIAL_JIFFIES + FIRST_MOMENT / TICK_NSEC + 3 * HZ)
@@ -302,7 +301,7 @@ static long point(void)
 	obey(&rand);
 	begin_future(rand);
 	if (bl.learn)
-		bl_learn();
+		bl_watch();
 	bl.running = true;
 	local_irq_enable();
 	return 0;

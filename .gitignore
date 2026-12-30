@@ -6,3 +6,4 @@ examples/sqlite-wal-reset/sqlite3
 dev/
 dist/
 tests/e2e/cases/spin/spin
+tests/e2e/cases/threads/threads

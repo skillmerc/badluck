@@ -55,7 +55,7 @@ def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
 
 def test_a_story(tmp_path: Path) -> None:
     future = Future(1, 1, (Pause(107, 3, 0x40, 2, 2000), Pause(9, 1, 0x50, 1, 10)))
-    held = [Held(3, 1_000_000, "copy", (Spot("/bin/copy", 0x40),)), Held(0, 0, "", ())]
+    held = [Held(3, 1_000_000, True, "copy", (Spot("/bin/copy", 0x40),)), Held(0, 0, False, "", ())]
     events = [
         Event(1, 900_000, "enter", 107, 0, 0x40, "copy"),
         Event(4, 1_100_000, "enter", 106, 72, 0x60, "sell"),
@@ -65,7 +65,7 @@ def test_a_story(tmp_path: Path) -> None:
         Event(8, 3_100_000, "enter", 106, 18, 0x60, "sell"),
     ]
     assert list(story(future, held, events, Symbols(tmp_path))) == [
-        "1.000 ms  copy (task 107) loses the processor for 2 ms, in",
+        "1.000 ms  copy (task 107) loses the processor for 2 ms between reading and writing, in",
         "    /bin/copy+0x40",
         "1.100 ms  sell (task 106): fcntl x 2, pwrite64",
         "3.000 ms  copy (task 107) goes on",

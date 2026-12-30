@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -55,6 +56,14 @@ async def live(lab: Lab, point: virtax.Point, future: Future) -> End:
         return await wire.run(future, memory=True)
 
 
+def built(name: str) -> Path:
+    """A case with a C program of the same name."""
+    program = CASES / name / name
+    flags = ["-O2", "-g", "-fno-omit-frame-pointer", "-static", "-pthread"]
+    subprocess.run(["gcc", *flags, "-o", program, f"{program}.c"], check=True)
+    return program.parent
+
+
 async def left_over() -> Counter[str]:
     async with virtax.AsyncClient() as client:
         tag = ["badluck"]
@@ -99,9 +108,7 @@ def test_programs_that_wait_in_a_loop() -> None:
             await wire.run(Future(4, 4))
             return ends, [event.kind for event in await wire.events()]
 
-    spin = CASES / "spin" / "spin"
-    subprocess.run(["gcc", "-O2", "-static", "-o", spin, f"{spin}.c"], check=True)
-    ends, kinds = with_point(CASES / "spin", use)
+    ends, kinds = with_point(built("spin"), use)
     assert ends[0].text.splitlines() == ["counted down to 0", "the alarm rang", "1000 turns each"]
     assert len(set(ends)) == 1
     assert kinds.count("wait") == 3, "once for the alarm and once for each of the two, and never while it counts"
@@ -174,11 +181,21 @@ def test_hunt_finds_shrinks_replays_and_explains(capsys: pytest.CaptureFixture[s
     assert main(["hunt", str(COUNTER), "--kernel", str(KERNEL), "--minutes", "3", "--times", "20"]) == 1
     said = capsys.readouterr().out
     assert "20 of 20 clones: exit status 1: total: " in said
-    small = said.split("smallest future that still fails:\n  ")[1].splitlines()[0]
-    assert len(Future.parse(small).pauses) <= 1
-    assert "loses the processor" in said or not Future.parse(small).pauses
-    assert main(["replay", str(COUNTER), small, "--kernel", str(KERNEL), "--times", "5"]) == 1
+    first, small = (Future.parse(line) for line in said.splitlines() if line.startswith("  seed="))
+    assert len(small.pauses) <= len(first.pauses)
+    assert said.count("loses the processor") == len(small.pauses)
+    assert "From here on 40 of 40 other futures fail." in said
+    assert main(["replay", str(COUNTER), str(small), "--kernel", str(KERNEL), "--times", "5"]) == 1
     assert "5 of 5 clones: exit status 1" in capsys.readouterr().out
+
+
+def test_threads_race_where_nothing_guards_them_and_only_there(capsys: pytest.CaptureFixture[str]) -> None:
+    case = built("threads")
+    assert main(["hunt", str(case), "--kernel", str(KERNEL), "--minutes", "3", "--times", "20"]) == 1
+    said = capsys.readouterr().out
+    assert re.search(r"20 of 20 clones: exit status 1: plain 1\d\d\d, locked 2000, guarded 2000", said)
+    small = said.split("The smallest future that still fails:")[1]
+    assert "between reading and writing, in\n    count  threads.c:" in small
 
 
 def test_nothing_is_left_even_after_a_kill() -> None:

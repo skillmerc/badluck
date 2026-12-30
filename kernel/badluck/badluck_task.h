@@ -14,14 +14,23 @@ struct bl_circle {
 	u64	lowest_state;	/* and its registers there */
 };
 
+/* An instruction that a task was paused in the middle of: halves.c. */
+struct bl_half {
+	u32	size;		/* 0: none */
+	u8	read[8];	/* the bytes of memory that it works with */
+	void __user *address;	/* where they are */
+	unsigned long ip;
+};
+
 /* What badluck knows of a task, part of task_struct. */
 struct bl_task {
 	u32	prio;		/* the runnable task with the highest runs */
 	bool	quiet;		/* this way out follows a trap of ours and is no event */
 	bool	steps;		/* it does a single instruction and comes back */
 	unsigned long wait_at;	/* where that ends; 0: the processor will stop */
-	u32	opened;		/* shared pages opened for that instruction */
+	u32	opened;		/* pages opened for that instruction */
 	unsigned long open[4];	/* the last of them */
+	struct bl_half half;
 	bool	waits;		/* it goes round in a circle and is held */
 	unsigned long circle;	/* where on its way that is; 0: it never did */
 	u32	circle_execs;	/* in which of its programs */

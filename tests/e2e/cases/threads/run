@@ -1,0 +1,4 @@
+#!/bin/sh
+# threads.c, built by the test.
+point
+./threads

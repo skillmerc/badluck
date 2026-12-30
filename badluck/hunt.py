@@ -39,10 +39,10 @@ class Terrain:
 
     @property
     def kinds(self) -> list[list[Place]]:
-        """The places in shared memory and those in system calls, if there are any."""
-        shared = [place for place in self.places if place.call < 0]
+        """The accesses to memory and the system calls among the places, if there are any."""
+        memory = [place for place in self.places if place.call < 0]
         calls = [place for place in self.places if place.call >= 0]
-        return [kind for kind in (shared, calls) if kind]
+        return [kind for kind in (memory, calls) if kind]
 
     @classmethod
     def of(cls, lessons: Iterable[tuple[End, list[Place]]]) -> Terrain:

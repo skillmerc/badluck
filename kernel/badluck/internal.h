@@ -3,6 +3,7 @@
 #define _BADLUCK_INTERNAL_H
 
 #include <linux/badluck.h>
+#include <linux/pgtable.h>
 #include <linux/sched.h>
 
 #define BL_PAUSES	32
@@ -11,8 +12,7 @@
 #define BL_TRIP		1000		/* ns that a trip into the kernel takes */
 #define BL_LINE		4096
 #define BL_LOG		(1 << 18)
-#define BL_PLACES	(1 << 12)
-#define BL_VISITS	(1 << 16)
+#define BL_PLACES	(1 << 14)
 #define BL_FRAMES	12
 #define BL_STATES	8
 
@@ -57,7 +57,7 @@ struct bl_place {
 	u64	ip;
 	u32	pid;
 	u32	execs;		/* the task's self_exec_id: which program it runs */
-	s32	nr;		/* the system call, -1 for shared memory */
+	s32	nr;		/* the system call, -1 for memory */
 	u32	seen;		/* how often the task arrived there */
 	u32	contested;	/* and how often its order with others mattered */
 	struct bl_arrivals last;
@@ -79,6 +79,7 @@ struct bl_pause {
 	u64	event;
 	u64	time;
 	u64	over;
+	bool	halfway;	/* it began in the middle of an instruction */
 	char	comm[TASK_COMM_LEN];
 	struct bl_stack stack;
 };
@@ -194,6 +195,10 @@ bool bl_look_again(void);
 /* clock.c */
 void bl_deliver(struct pt_regs *regs);
 
+/* halves.c */
+bool bl_first_half(struct pt_regs *regs);
+void bl_second_half(const struct pt_regs *regs);
+
 /* order.c */
 void bl_order_begin(void);
 
@@ -207,13 +212,20 @@ void bl_step(struct pt_regs *regs);
 void bl_print_pauses(void);
 
 /* places.c */
-void bl_learn(void);
+void bl_forget_places(void);
 void bl_count_call(struct pt_regs *regs, int nr);
-void bl_close_again(void);
+void bl_count_access(struct pt_regs *regs, u64 address, bool writes);
 void bl_print_places(void);
 
 /* processor.c */
 bool bl_processor_will_do(void);
+
+/* watch.c */
+void bl_watch(void);
+void bl_watch_threads(struct mm_struct *mm);
+void bl_change_guest(void);
+void bl_close_again(void);
+pte_t *bl_next_page(struct mm_struct *mm, unsigned long *address, unsigned long end);
 
 /* memory.c */
 u64 bl_hash_memory(void);

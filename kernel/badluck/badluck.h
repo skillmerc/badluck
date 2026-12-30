@@ -12,7 +12,6 @@ struct pt_regs;
 struct seq_file;
 struct task_struct;
 struct virtqueue;
-struct vm_area_struct;
 
 extern int bl_sealed;
 
@@ -36,9 +35,10 @@ bool bl_trapped(struct pt_regs *regs);
 bool bl_stepped(struct pt_regs *regs);
 bool bl_is_paused(const struct task_struct *p);
 
-/* places.c: where a task meets others */
-bool bl_shared_fault(struct pt_regs *regs, unsigned long address, bool writes);
-void bl_close_new_pages(struct vm_area_struct *vma);
+/* watch.c: memory where tasks meet */
+bool bl_closes(unsigned long vm_flags);
+bool bl_was_closed(struct pt_regs *regs, unsigned long address, bool writes);
+void bl_leave_memory(void);
 
 /* processor.c: what a program may ask the processor itself */
 bool bl_fixup_gp(struct pt_regs *regs);

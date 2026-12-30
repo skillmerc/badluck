@@ -94,7 +94,8 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
     )
     for pause, what in began:
         who = f"{what.program} (task {pause.pid})"
-        yield f"{_millis(what.nanos)}  {who} loses the processor for {pause.micros / 1000:g} ms, in"
+        halfway = " between reading and writing" * what.halfway
+        yield f"{_millis(what.nanos)}  {who} loses the processor for {pause.micros / 1000:g} ms{halfway}, in"
         yield from symbols.stack(what.stack)
         until = what.nanos + pause.micros * 1000
         during = [e for e in events if what.nanos <= e.nanos <= until and e.pid not in (0, pause.pid)]

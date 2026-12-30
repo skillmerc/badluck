@@ -25,9 +25,17 @@ static u32 first_place(struct task_struct *p)
 	return BL_LOW + ((u32)bl_mix(bl.seed, p->pid) >> 4);
 }
 
-void bl_new_task(struct task_struct *p)
+static void begin_task(struct task_struct *p)
 {
 	p->bl = (struct bl_task){ .prio = first_place(p) };
+}
+
+/* The running task has made another. */
+void bl_new_task(struct task_struct *p)
+{
+	begin_task(p);
+	if (p->mm && p->mm == current->mm)
+		bl_watch_threads(p->mm);
 }
 
 void bl_order_begin(void)
@@ -36,7 +44,7 @@ void bl_order_begin(void)
 
 	bl.low = BL_LOW;
 	for_each_process_thread(g, p)
-		bl_new_task(p);
+		begin_task(p);
 }
 
 /* Whoever else can, runs before @p from now on. */
