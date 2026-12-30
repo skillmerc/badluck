@@ -11,12 +11,14 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <net/if.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -119,6 +121,22 @@ static void enter(const char *disk)
 		die("point");
 }
 
+/* The machine can talk to itself, as every container can. */
+static void loopback(void)
+{
+	struct ifreq lo = { .ifr_name = "lo", .ifr_flags = IFF_UP };
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+
+	if (fd < 0 || ioctl(fd, SIOCSIFFLAGS, &lo))
+		die("lo");
+	close(fd);
+	fd = open("/etc/hosts", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+	if (fd >= 0) {
+		dprintf(fd, "127.0.0.1 localhost\n");
+		close(fd);
+	}
+}
+
 /* "point": returns in every clone, when its run begins. */
 static int point(void)
 {
@@ -182,6 +200,7 @@ int main(int argc, char **argv)
 	attach("ext4", "/dev/vda2", "/disk", "noinit_itable");
 	unpack("/dev/vdb", "/disk");
 	enter("/disk");
+	loopback();
 	test = fork();
 	if (test < 0)
 		die("fork");
