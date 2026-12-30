@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The places where programs meet.
+ *
+ * What one program does to another goes through a system call or through
+ * memory that both see. Only there can an order matter, and a program has few
+ * such places: some dozens of addresses, however long it runs. A run with
+ * learn=1 finds them. It counts each return from a system call, and it keeps
+ * shared memory closed to user space, so that every access faults, is counted,
+ * and is let through by opening the page for a single instruction. Nothing
+ * else is different: a run has the same trace with learn=1 and without.
+ */
+#include <linux/hash.h>
+#include <linux/mm.h>
+#include <linux/pgtable.h>
+#include <linux/ptrace.h>
+#include <linux/sched/signal.h>
+#include <linux/sched/stat.h>
+#include <linux/uaccess.h>
+#include <asm/tlbflush.h>
+#include "internal.h"
+
+struct gh_place gh_places[GH_PLACES] __aligned(PAGE_SIZE);
+
+static struct gh_place *find_place(u32 pid, u64 ip)
+{
+	u32 i, first = hash_64(ip ^ ((u64)pid << 48), ilog2(GH_PLACES));
+
+	for (i = 0; i < GH_PLACES; i++) {
+		struct gh_place *place = &gh_places[(first + i) % GH_PLACES];
+
+		if (!place->seen || (place->pid == pid && place->ip == ip))
+			return place;
+	}
+	return NULL;
+}
+
+/* The running task arrived at a place: a system call @nr, or -1 for memory. */
+void gh_count_place(struct pt_regs *regs, int nr)
+{
+	struct gh_place *place = find_place(current->pid, regs->ip);
+
+	if (!place)
+		return;
+	if (!place->seen++) {
+		place->ip = regs->ip;
+		place->pid = current->pid;
+		place->nr = nr;
+		strscpy(place->comm, current->comm, sizeof(place->comm));
+		gh_find_spot(&place->spot, regs->ip);
+	}
+	if (nr_running() > 1)
+		place->contested++;
+}
+
+void gh_print_places(void)
+{
+	int i;
+
+	for (i = 0; i < GH_PLACES; i++) {
+		struct gh_place *place = &gh_places[i];
+
+		if (place->seen)
+			gh_print("@gh place %u %llx %d %u %u %llx %s %s\n", place->pid, place->ip,
+				 place->nr, place->seen, place->contested,
+				 place->spot.offset, place->spot.file, place->comm);
+	}
+	gh_print("@gh places end\n");
+}
+
+static pte_t *find_pte(struct mm_struct *mm, unsigned long address)
+{
+	unsigned int level;
+	pte_t *pte = lookup_address_in_pgd(pgd_offset(mm, address), address, &level);
+
+	return pte && level == PG_LEVEL_4K && (pte_val(*pte) & _PAGE_PRESENT) ? pte : NULL;
+}
+
+static void set_page_open(struct mm_struct *mm, unsigned long address, bool open)
+{
+	pte_t *pte = find_pte(mm, address);
+
+	if (!pte)
+		return;
+	set_pte(pte, __pte(open ? pte_val(*pte) | _PAGE_USER :
+				  pte_val(*pte) & ~(pteval_t)_PAGE_USER));
+}
+
+/* What Linux will map in @vma from now on. */
+void gh_close_new_pages(struct vm_area_struct *vma)
+{
+	if (gh.learn && (vma->vm_flags & VM_SHARED))
+		vma->vm_page_prot = __pgprot(pgprot_val(vma->vm_page_prot) & ~_PAGE_USER);
+}
+
+static void close_shared(struct mm_struct *mm)
+{
+	struct vm_area_struct *vma;
+	unsigned long address;
+	VMA_ITERATOR(vmi, mm, 0);
+
+	for_each_vma(vmi, vma) {
+		if (!(vma->vm_flags & VM_SHARED))
+			continue;
+		gh_close_new_pages(vma);
+		for (address = vma->vm_start; address < vma->vm_end; address += PAGE_SIZE)
+			set_page_open(mm, address, false);
+	}
+}
+
+/* Only one task runs at a time, so the lists hold still while we look. */
+void gh_learn(void)
+{
+	struct task_struct *p;
+
+	memset(gh_places, 0, sizeof(gh_places));
+	for_each_process(p)
+		if (p->mm)
+			close_shared(p->mm);
+	__flush_tlb_all();
+}
+
+/* A page fault in user space. True: the page was one that we had closed. */
+bool gh_shared_fault(struct pt_regs *regs, unsigned long address)
+{
+	struct gh_task *me = &current->gh;
+	unsigned long *slot;
+	pte_t *pte;
+
+	if (!gh.learn)
+		return false;
+	pte = find_pte(current->mm, address);
+	if (!pte || (pte_val(*pte) & _PAGE_USER))
+		return false;
+	if (!me->opened) {
+		gh_count_place(regs, -1);
+		gh_step(regs);
+	}
+	/* an instruction may need some pages, a long string many in a row */
+	slot = &me->open[me->opened++ % ARRAY_SIZE(me->open)];
+	if (*slot)
+		set_page_open(current->mm, *slot, false);
+	*slot = address & PAGE_MASK;
+	set_page_open(current->mm, address, true);
+	flush_tlb_local();
+	me->quiet = true;
+	return true;
+}
+
+/* The instruction that was let through is done. */
+void gh_close_again(void)
+{
+	struct gh_task *me = &current->gh;
+	int i;
+
+	if (!me->opened)
+		return;
+	for (i = 0; i < ARRAY_SIZE(me->open); i++) {
+		if (me->open[i])
+			set_page_open(current->mm, me->open[i], false);
+		me->open[i] = 0;
+	}
+	me->opened = 0;
+	flush_tlb_local();
+}

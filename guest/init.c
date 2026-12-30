@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+/*
+ * The first program in a groundhog machine, and the command "point".
+ *
+ * It lives in the kernel image, together with a busybox. It unpacks a root file
+ * system, any distribution's, and runs the test in it, /groundhog/run. Somewhere
+ * in the middle that calls "point", and the host takes a point of the machine:
+ * what came before happened once, what comes after happens in every clone of it.
+ * What the test printed and how it ended goes to the host.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "uapi.h"
+
+#define DEVICE	"/dev/groundhog"
+#define OURS	"/run/groundhog"
+#define OUTPUT	OURS "/output"
+#define HOME	"/groundhog"
+#define TEST	HOME "/run"
+#define TAIL	8192
+
+/* Give the result to the host. It never returns: the machine is done. */
+static void end(int device, int status, const char *text, size_t len)
+{
+	struct gh_done done = { .status = status, .len = len, .text = (uintptr_t)text };
+
+	ioctl(device, GH_DONE, &done);
+	fprintf(stderr, "@gh broken: %.*s\n", (int)len, text);
+	for (;;)
+		pause();
+}
+
+static void die(const char *what)
+{
+	char text[256];
+
+	snprintf(text, sizeof(text), "%s: %s", what, strerror(errno));
+	end(open(DEVICE, O_RDWR), 1, text, strlen(text));
+}
+
+static void attach(const char *type, const char *from, const char *at, const char *how)
+{
+	mkdir(at, 0755);
+	if (mount(from, at, type, 0, how) && errno != EBUSY)
+		die(at);
+}
+
+/*
+ * A clone lives for one run, so nothing has to survive a power cut: spare the
+ * host the flushes. To programs fsync looks as it always does.
+ */
+static void skip_flushes(void)
+{
+	static const char setting[] = "/sys/block/vda/queue/write_cache";
+	int fd = open(setting, O_WRONLY | O_CLOEXEC);
+
+	if (fd < 0 || write(fd, "write through", 13) != 13)
+		die(setting);
+	close(fd);
+}
+
+/* Reap whatever ends, until @child does. */
+static int wait_for(pid_t child)
+{
+	int status;
+	pid_t ended;
+
+	do {
+		ended = waitpid(-1, &status, 0);
+	} while (ended != child && (ended > 0 || errno == EINTR));
+	return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+}
+
+/*
+ * Fill the empty file system. The host could have given us one with all files
+ * in it. But a file system that was written to in the outside world is a bit
+ * different each time, and nothing in here is.
+ */
+static void unpack(const char *archive, const char *to)
+{
+	pid_t child = fork();
+
+	if (!child) {
+		if (chdir(to) == 0)
+			execl("/busybox", "cpio", "-i", "-d", "-m", "-u", "-F", archive, (char *)NULL);
+		_exit(127);
+	}
+	if (child < 0 || wait_for(child))
+		die(archive);
+	sync();
+}
+
+/* Make the file system at @disk the root, and mount what programs expect. */
+static void enter(const char *disk)
+{
+	if (chdir(disk) || mount(".", "/", NULL, MS_MOVE, NULL) || chroot(".") || chdir("/"))
+		die(disk);
+	attach("devtmpfs", "dev", "/dev", NULL);
+	attach("proc", "proc", "/proc", NULL);
+	attach("sysfs", "sys", "/sys", NULL);
+	attach("tmpfs", "run", "/run", NULL);
+	attach("tmpfs", "shm", "/dev/shm", NULL);
+	attach("devpts", "pts", "/dev/pts", NULL);
+	symlink("/proc/self/fd", "/dev/fd");
+	mkdir(OURS, 0755);
+	/* this program under its other name, though its file is out of sight */
+	if (symlink("/proc/1/exe", OURS "/point"))
+		die("point");
+}
+
+/* "point": returns in every clone, when its run begins. */
+static int point(void)
+{
+	int device = open(DEVICE, O_RDWR | O_CLOEXEC);
+
+	sync();
+	if (device < 0 || ioctl(device, GH_POINT)) {
+		perror("point");
+		return 1;
+	}
+	return 0;
+}
+
+static void begin_test(void)
+{
+	int fd = open(OUTPUT, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+	if (fd < 0)
+		_exit(127);
+	dup2(fd, 1);
+	dup2(fd, 2);
+	close(fd);
+	setsid();
+	setenv("PATH", OURS ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
+	setenv("HOME", "/root", 1);
+	if (chdir(HOME) == 0)
+		execl(TEST, TEST, (char *)NULL);
+	perror(TEST);
+	_exit(127);
+}
+
+/* The last of what the test printed. */
+static size_t read_output(char *text, size_t most)
+{
+	int fd = open(OUTPUT, O_RDONLY);
+	off_t size = lseek(fd, 0, SEEK_END);
+	ssize_t got;
+
+	got = pread(fd, text, most, size > (off_t)most ? size - (off_t)most : 0);
+	close(fd);
+	return got > 0 ? (size_t)got : 0;
+}
+
+int main(int argc, char **argv)
+{
+	static char text[TAIL];
+	int device, status;
+	pid_t test;
+
+	if (argc && strstr(argv[0], "point"))
+		return point();
+	if (getpid() != 1)
+		return 64;
+
+	attach("devtmpfs", "dev", "/dev", NULL);
+	device = open(DEVICE, O_RDWR | O_CLOEXEC);
+	if (device < 0 || ioctl(device, GH_BEGIN))
+		die(DEVICE);
+	attach("sysfs", "sys", "/sys", NULL);
+	skip_flushes();
+	attach("ext4", "/dev/vda2", "/disk", "noinit_itable");
+	unpack("/dev/vdb", "/disk");
+	enter("/disk");
+	test = fork();
+	if (test < 0)
+		die("fork");
+	if (!test)
+		begin_test();
+	status = wait_for(test);
+	end(device, status, text, read_output(text, sizeof(text)));
+}

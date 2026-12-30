@@ -1,0 +1,646 @@
+--- a/arch/x86/include/asm/elf.h
++++ b/arch/x86/include/asm/elf.h
+@@ -239,7 +239,12 @@
+    instruction set this CPU supports.  This could be done in user space,
+    but it's not easy, and we've already done it here.  */
+ 
++#ifdef CONFIG_GROUNDHOG
++#include <linux/groundhog.h>
++#define ELF_HWCAP		(gh_sealed ? gh_hwcap() : boot_cpu_data.x86_capability[CPUID_1_EDX])
++#else
+ #define ELF_HWCAP		(boot_cpu_data.x86_capability[CPUID_1_EDX])
++#endif
+ 
+ extern u32 elf_hwcap2;
+ 
+--- a/arch/x86/include/asm/tlbflush.h
++++ b/arch/x86/include/asm/tlbflush.h
+@@ -379,6 +379,10 @@
+ 			  _PAGE_PKEY_BIT2 | _PAGE_PKEY_BIT3 | _PAGE_NX;
+ 	unsigned long diff = oldflags ^ newflags;
+ 
++	/* a stale entry faults or not as the TLB pleases: leave none */
++	if (IS_ENABLED(CONFIG_GROUNDHOG))
++		return true;
++
+ 	BUILD_BUG_ON(flush_on_clear & software_flags);
+ 	BUILD_BUG_ON(flush_on_clear & flush_on_change);
+ 	BUILD_BUG_ON(flush_on_change & software_flags);
+--- a/arch/x86/include/asm/tsc.h
++++ b/arch/x86/include/asm/tsc.h
+@@ -10,6 +10,18 @@
+ #include <asm/processor.h>
+ #include <asm/msr.h>
+ 
++/*
++ * A sealed groundhog machine reads its own clock. The vDSO and the boot stub
++ * are not part of the kernel's image and never get to see it.
++ */
++#if defined(CONFIG_GROUNDHOG) && !defined(BUILD_VDSO) && !defined(GH_NO_CLOCK)
++extern int gh_sealed;
++extern u64 gh_tsc(void);
++#define GH_CLOCK() do { if (unlikely(gh_sealed)) return gh_tsc(); } while (0)
++#else
++#define GH_CLOCK() do { } while (0)
++#endif
++
+ /**
+  * rdtsc() - returns the current TSC without ordering constraints
+  *
+@@ -23,6 +35,7 @@
+ {
+ 	EAX_EDX_DECLARE_ARGS(val, low, high);
+ 
++	GH_CLOCK();
+ 	asm volatile("rdtsc" : EAX_EDX_RET(val, low, high));
+ 
+ 	return EAX_EDX_VAL(val, low, high);
+@@ -39,6 +52,8 @@
+ static __always_inline u64 rdtsc_ordered(void)
+ {
+ 	EAX_EDX_DECLARE_ARGS(val, low, high);
++
++	GH_CLOCK();
+ 
+ 	/*
+ 	 * The RDTSC instruction is not ordered relative to memory
+--- a/arch/x86/kernel/apic/apic.c
++++ b/arch/x86/kernel/apic/apic.c
+@@ -24,6 +24,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/memblock.h>
+ #include <linux/ftrace.h>
++#include <linux/groundhog.h>
+ #include <linux/ioport.h>
+ #include <linux/export.h>
+ #include <linux/syscore_ops.h>
+@@ -426,6 +427,10 @@
+ 	weak_wrmsr_fence();
+ 
+ 	tsc = rdtsc();
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
++		gh_timer_at(tsc + (((u64) delta) * TSC_DIVISOR));
++		return 0;
++	}
+ 	wrmsrq(MSR_IA32_TSC_DEADLINE, tsc + (((u64) delta) * TSC_DIVISOR));
+ 	return 0;
+ }
+@@ -438,6 +443,11 @@
+ 	if (evt->features & CLOCK_EVT_FEAT_DUMMY)
+ 		return 0;
+ 
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
++		gh_timer_at(0);
++		return 0;
++	}
++
+ 	v = apic_read(APIC_LVTT);
+ 	v |= (APIC_LVT_MASKED | LOCAL_TIMER_VECTOR);
+ 	apic_write(APIC_LVTT, v);
+@@ -1040,6 +1050,13 @@
+ 
+ 	evt->event_handler(evt);
+ }
++
++#ifdef CONFIG_GROUNDHOG
++void gh_timer_interrupt(void)
++{
++	local_apic_timer_interrupt();
++}
++#endif
+ 
+ /*
+  * Local APIC timer interrupt. This is the most natural way for doing
+--- a/arch/x86/kernel/cpu/proc.c
++++ b/arch/x86/kernel/cpu/proc.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/groundhog.h>
+ #include <linux/smp.h>
+ #include <linux/timex.h>
+ #include <linux/string.h>
+@@ -66,6 +67,10 @@
+ 	unsigned int cpu;
+ 	int i;
+ 
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
++		gh_show_cpuinfo(m);
++		return 0;
++	}
+ 	cpu = c->cpu_index;
+ 	seq_printf(m, "processor\t: %u\n"
+ 		   "vendor_id\t: %s\n"
+--- a/arch/x86/kernel/fpu/xstate.h
++++ b/arch/x86/kernel/fpu/xstate.h
+@@ -227,6 +227,10 @@
+ 
+ 	/* We should never fault when copying to a kernel buffer: */
+ 	WARN_ON_FPU(err);
++
++	/* all of it is there: do not keep what the processor thinks is unused */
++	if (IS_ENABLED(CONFIG_GROUNDHOG))
++		fpstate->regs.xsave.header.xfeatures |= mask;
+ }
+ 
+ /*
+--- a/arch/x86/kernel/process.c
++++ b/arch/x86/kernel/process.c
+@@ -2,6 +2,7 @@
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
+ #include <linux/errno.h>
++#include <linux/groundhog.h>
+ #include <linux/kernel.h>
+ #include <linux/mm.h>
+ #include <linux/smp.h>
+@@ -788,7 +789,8 @@
+ 
+ void arch_cpu_idle_enter(void)
+ {
+-	tsc_verify_tsc_adjust(false);
++	if (!IS_ENABLED(CONFIG_GROUNDHOG) || !gh_sealed)
++		tsc_verify_tsc_adjust(false);
+ 	local_touch_nmi();
+ }
+ 
+@@ -802,6 +804,12 @@
+  */
+ void __cpuidle arch_cpu_idle(void)
+ {
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
++		instrumentation_begin();
++		gh_idle();
++		instrumentation_end();
++		return;
++	}
+ 	static_call(x86_idle)();
+ }
+ EXPORT_SYMBOL_GPL(arch_cpu_idle);
+--- a/arch/x86/kernel/traps.c
++++ b/arch/x86/kernel/traps.c
+@@ -13,6 +13,7 @@
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
+ #include <linux/context_tracking.h>
++#include <linux/groundhog.h>
+ #include <linux/interrupt.h>
+ #include <linux/kallsyms.h>
+ #include <linux/kmsan.h>
+@@ -800,6 +801,9 @@
+ 
+ 	cond_local_irq_enable(regs);
+ 
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && user_mode(regs) && gh_fixup_gp(regs))
++		goto exit;
++
+ 	if (static_cpu_has(X86_FEATURE_UMIP)) {
+ 		if (user_mode(regs) && fixup_umip_exception(regs))
+ 			goto exit;
+@@ -872,6 +876,8 @@
+ 
+ static void do_int3_user(struct pt_regs *regs)
+ {
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed && gh_trapped(regs))
++		return;
+ 	if (do_int3(regs))
+ 		return;
+ 
+@@ -1192,6 +1198,9 @@
+ 
+ 	irqentry_enter_from_user_mode(regs);
+ 	instrumentation_begin();
++
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed && gh_stepped(regs))
++		goto out;
+ 
+ 	/*
+ 	 * Start the virtual/ptrace DR6 value with just the DR_STEP mask
+--- a/arch/x86/kernel/tsc.c
++++ b/arch/x86/kernel/tsc.c
+@@ -1173,7 +1173,8 @@
+ 	.flags			= CLOCK_SOURCE_IS_CONTINUOUS |
+ 				  CLOCK_SOURCE_MUST_VERIFY,
+ 	.id			= CSID_X86_TSC_EARLY,
+-	.vdso_clock_mode	= VDSO_CLOCKMODE_TSC,
++	.vdso_clock_mode	= IS_ENABLED(CONFIG_GROUNDHOG) ?
++				  VDSO_CLOCKMODE_NONE : VDSO_CLOCKMODE_TSC,
+ 	.enable			= tsc_cs_enable,
+ 	.resume			= tsc_resume,
+ 	.mark_unstable		= tsc_cs_mark_unstable,
+@@ -1196,7 +1197,8 @@
+ 				  CLOCK_SOURCE_MUST_VERIFY |
+ 				  CLOCK_SOURCE_VERIFY_PERCPU,
+ 	.id			= CSID_X86_TSC,
+-	.vdso_clock_mode	= VDSO_CLOCKMODE_TSC,
++	.vdso_clock_mode	= IS_ENABLED(CONFIG_GROUNDHOG) ?
++				  VDSO_CLOCKMODE_NONE : VDSO_CLOCKMODE_TSC,
+ 	.enable			= tsc_cs_enable,
+ 	.resume			= tsc_resume,
+ 	.mark_unstable		= tsc_cs_mark_unstable,
+@@ -1425,7 +1427,7 @@
+ 	 * When TSC frequency is known (retrieved via MSR or CPUID), we skip
+ 	 * the refined calibration and directly register it as a clocksource.
+ 	 */
+-	if (boot_cpu_has(X86_FEATURE_TSC_KNOWN_FREQ)) {
++	if (IS_ENABLED(CONFIG_GROUNDHOG) || boot_cpu_has(X86_FEATURE_TSC_KNOWN_FREQ)) {
+ 		if (boot_cpu_has(X86_FEATURE_ART)) {
+ 			have_art = true;
+ 			clocksource_tsc.base = &art_base_clk;
+--- a/arch/x86/mm/fault.c
++++ b/arch/x86/mm/fault.c
+@@ -4,6 +4,7 @@
+  *  Copyright (C) 2001, 2002 Andi Kleen, SuSE Labs.
+  *  Copyright (C) 2008-2009, Red Hat Inc., Ingo Molnar
+  */
++#include <linux/groundhog.h>
+ #include <linux/sched.h>		/* test_thread_flag(), ...	*/
+ #include <linux/sched/task_stack.h>	/* task_stack_*(), ...		*/
+ #include <linux/kdebug.h>		/* oops_begin/end, ...		*/
+@@ -1524,7 +1525,9 @@
+ 	state = irqentry_enter(regs);
+ 
+ 	instrumentation_begin();
+-	handle_page_fault(regs, error_code, address);
++	if (!IS_ENABLED(CONFIG_GROUNDHOG) || !gh_sealed || !user_mode(regs) ||
++	    !gh_shared_fault(regs, address))
++		handle_page_fault(regs, error_code, address);
+ 	instrumentation_end();
+ 
+ 	irqentry_exit(regs, state);
+--- a/drivers/block/virtio_blk.c
++++ b/drivers/block/virtio_blk.c
+@@ -4,6 +4,7 @@
+ #include <linux/slab.h>
+ #include <linux/blkdev.h>
+ #include <linux/hdreg.h>
++#include <linux/groundhog.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/interrupt.h>
+@@ -460,12 +461,15 @@
+ 		return virtblk_fail_to_queue(req, err);
+ 	}
+ 
+-	if (bd->last && virtqueue_kick_prepare(vblk->vqs[qid].vq))
++	if ((bd->last || IS_ENABLED(CONFIG_GROUNDHOG)) &&
++	    virtqueue_kick_prepare(vblk->vqs[qid].vq))
+ 		notify = true;
+ 	spin_unlock_irqrestore(&vblk->vqs[qid].lock, flags);
+ 
+ 	if (notify)
+ 		virtqueue_notify(vblk->vqs[qid].vq);
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed)
++		gh_disk_submitted(vblk->vqs[qid].vq);
+ 	return BLK_STS_OK;
+ }
+ 
+@@ -1272,7 +1276,8 @@
+ 
+ static const struct blk_mq_ops virtio_mq_ops = {
+ 	.queue_rq	= virtio_queue_rq,
+-	.queue_rqs	= virtio_queue_rqs,
++	/* groundhog hands requests over one by one */
++	.queue_rqs	= IS_ENABLED(CONFIG_GROUNDHOG) ? NULL : virtio_queue_rqs,
+ 	.commit_rqs	= virtio_commit_rqs,
+ 	.complete	= virtblk_request_done,
+ 	.map_queues	= virtblk_map_queues,
+--- a/drivers/char/random.c
++++ b/drivers/char/random.c
+@@ -27,6 +27,7 @@
+ 
+ #include <linux/utsname.h>
+ #include <linux/module.h>
++#include <linux/groundhog.h>
+ #include <linux/kernel.h>
+ #include <linux/major.h>
+ #include <linux/string.h>
+@@ -67,6 +68,11 @@
+ #include <asm/irq_regs.h>
+ #include <asm/io.h>
+ 
++#ifdef CONFIG_GROUNDHOG
++#undef random_get_entropy
++#define random_get_entropy() (gh_sealed ? gh_ticks() : rdtsc())
++#endif
++
+ /*********************************************************************
+  *
+  * Initialization and readiness waiting.
+@@ -636,6 +642,20 @@
+ 	.hash.outlen = BLAKE2S_HASH_SIZE,
+ 	.lock = __SPIN_LOCK_UNLOCKED(input_pool.lock),
+ };
++
++#ifdef CONFIG_GROUNDHOG
++/* Forget all that was random. From here every number follows from @seed. */
++void gh_seed_random(u64 seed)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&input_pool.lock, flags);
++	blake2s_init(&input_pool.hash, BLAKE2S_HASH_SIZE);
++	blake2s_update(&input_pool.hash, (u8 *)&seed, sizeof(seed));
++	spin_unlock_irqrestore(&input_pool.lock, flags);
++	crng_reseed(NULL);
++}
++#endif
+ 
+ static void _mix_pool_bytes(const void *buf, size_t len)
+ {
+--- a/drivers/virt/Kconfig
++++ b/drivers/virt/Kconfig
+@@ -13,6 +13,8 @@
+ 
+ if VIRT_DRIVERS
+ 
++source "drivers/virt/groundhog/Kconfig"
++
+ config VMGENID
+ 	tristate "Virtual Machine Generation ID driver"
+ 	default y
+--- a/drivers/virt/Makefile
++++ b/drivers/virt/Makefile
+@@ -4,6 +4,7 @@
+ #
+ 
+ obj-$(CONFIG_FSL_HV_MANAGER)	+= fsl_hypervisor.o
++obj-$(CONFIG_GROUNDHOG)		+= groundhog/
+ obj-$(CONFIG_VMGENID)		+= vmgenid.o
+ obj-y				+= vboxguest/
+ 
+--- a/drivers/virtio/virtio_ring.c
++++ b/drivers/virtio/virtio_ring.c
+@@ -8,6 +8,7 @@
+ #include <linux/virtio_config.h>
+ #include <linux/device.h>
+ #include <linux/slab.h>
++#include <linux/groundhog.h>
+ #include <linux/module.h>
+ #include <linux/hrtimer.h>
+ #include <linux/dma-mapping.h>
+@@ -2743,6 +2744,17 @@
+ 	return IRQ_HANDLED;
+ }
+ EXPORT_SYMBOL_GPL(vring_interrupt);
++
++#ifdef CONFIG_GROUNDHOG
++/* Has the device finished with every buffer it was given? */
++bool gh_vq_drained(struct virtqueue *_vq)
++{
++	struct vring_virtqueue *vq = to_vvq(_vq);
++	u16 used = virtio16_to_cpu(_vq->vdev, READ_ONCE(vq->split.vring.used->idx));
++
++	return used == vq->split.avail_idx_shadow;
++}
++#endif
+ 
+ struct virtqueue *vring_create_virtqueue(
+ 	unsigned int index,
+--- a/include/linux/entry-common.h
++++ b/include/linux/entry-common.h
+@@ -122,6 +122,8 @@
+ 
+ 	instrumentation_begin();
+ 	local_irq_enable();
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
++		gh_enter(regs, syscall);
+ 	ret = syscall_enter_from_user_mode_work(regs, syscall);
+ 	instrumentation_end();
+ 
+--- a/include/linux/irq-entry-common.h
++++ b/include/linux/irq-entry-common.h
+@@ -5,6 +5,7 @@
+ #include <linux/static_call_types.h>
+ #include <linux/syscalls.h>
+ #include <linux/context_tracking.h>
++#include <linux/groundhog.h>
+ #include <linux/tick.h>
+ #include <linux/kmsan.h>
+ #include <linux/unwind_deferred.h>
+@@ -93,6 +94,8 @@
+ 	user_exit_irqoff();
+ 
+ 	instrumentation_begin();
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
++		gh_disarm();
+ 	kmsan_unpoison_entry_regs(regs);
+ 	trace_hardirqs_off_finish();
+ 	instrumentation_end();
+@@ -217,12 +220,18 @@
+ 
+ 	lockdep_assert_irqs_disabled();
+ 
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
++		gh_exit(regs);
++
+ 	/* Flush pending rcuog wakeup before the last need_resched() check */
+ 	tick_nohz_user_enter_prepare();
+ 
+ 	ti_work = read_thread_flags();
+ 	if (unlikely(ti_work & EXIT_TO_USER_MODE_WORK))
+ 		ti_work = exit_to_user_mode_loop(regs, ti_work);
++
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
++		gh_arm();
+ 
+ 	arch_exit_to_user_mode_prepare(regs, ti_work);
+ 
+--- a/include/linux/mm_inline.h
++++ b/include/linux/mm_inline.h
+@@ -612,6 +612,10 @@
+ 
+ static inline bool vma_has_recency(const struct vm_area_struct *vma)
+ {
++	/* the accessed bit may be set by speculation: do not look at it */
++	if (IS_ENABLED(CONFIG_GROUNDHOG))
++		return false;
++
+ 	if (vma->vm_flags & (VM_SEQ_READ | VM_RAND_READ))
+ 		return false;
+ 
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -18,6 +18,7 @@
+ #include <linux/cache.h>
+ #include <linux/irqflags_types.h>
+ #include <linux/smp_types.h>
++#include <linux/groundhog_task.h>
+ #include <linux/pid_types.h>
+ #include <linux/sem_types.h>
+ #include <linux/shm.h>
+@@ -1669,6 +1670,10 @@
+ 
+ #ifdef CONFIG_UNWIND_USER
+ 	struct unwind_task_info		unwind_info;
++#endif
++
++#ifdef CONFIG_GROUNDHOG
++	struct gh_task			gh;
+ #endif
+ 
+ 	/* CPU-specific state of this task: */
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -13,6 +13,7 @@
+  */
+ 
+ #include <linux/anon_inodes.h>
++#include <linux/groundhog.h>
+ #include <linux/slab.h>
+ #include <linux/sched/autogroup.h>
+ #include <linux/sched/mm.h>
+@@ -2148,6 +2149,9 @@
+ 	unwind_task_init(p);
+ 
+ 	/* Perform scheduler related setup. Assign this task to a CPU. */
++#ifdef CONFIG_GROUNDHOG
++	p->gh = (struct gh_task){ };
++#endif
+ 	retval = sched_fork(clone_flags, p);
+ 	if (retval)
+ 		goto bad_fork_cleanup_policy;
+@@ -2253,6 +2257,10 @@
+ 
+ 	/* ok, now we should be set up.. */
+ 	p->pid = pid_nr(pid);
++#ifdef CONFIG_GROUNDHOG
++	if (gh_sealed)
++		gh_new_task(p);
++#endif
+ 	if (clone_flags & CLONE_THREAD) {
+ 		p->group_leader = current->group_leader;
+ 		p->tgid = current->tgid;
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -24,6 +24,7 @@
+ #include <linux/mmap_lock.h>
+ #include <linux/hugetlb_inline.h>
+ #include <linux/jiffies.h>
++#include <linux/groundhog.h>
+ #include <linux/mm_api.h>
+ #include <linux/highmem.h>
+ #include <linux/spinlock_api.h>
+@@ -8984,6 +8985,14 @@
+ 	if (unlikely(se == pse))
+ 		return;
+ 
++#ifdef CONFIG_GROUNDHOG
++	if (gh_sealed) {
++		if (p->gh.prio > donor->gh.prio)
++			resched_curr(rq);
++		return;
++	}
++#endif
++
+ 	/*
+ 	 * This is possible from callers such as attach_tasks(), in which we
+ 	 * unconditionally wakeup_preempt() after an enqueue (which may have
+@@ -9107,6 +9116,19 @@
+ 	resched_curr_lazy(rq);
+ }
+ 
++#ifdef CONFIG_GROUNDHOG
++/* The runnable task that comes first in groundhog's order. NULL: all are held. */
++static struct task_struct *gh_first(struct rq *rq)
++{
++	struct task_struct *p, *first = NULL;
++
++	list_for_each_entry(p, &rq->cfs_tasks, se.group_node)
++		if ((!first || p->gh.prio > first->gh.prio) && !gh_is_paused(p))
++			first = p;
++	return first;
++}
++#endif
++
+ static struct task_struct *pick_task_fair(struct rq *rq)
+ {
+ 	struct sched_entity *se;
+@@ -9119,6 +9141,14 @@
+ 	if (!cfs_rq->nr_queued)
+ 		return NULL;
+ 
++#ifdef CONFIG_GROUNDHOG
++	if (gh_sealed) {
++		if (cfs_rq->curr && cfs_rq->curr->on_rq)
++			update_curr(cfs_rq);
++		return gh_first(rq);
++	}
++#endif
++
+ 	throttled = false;
+ 
+ 	do {
+@@ -9267,6 +9297,11 @@
+ 	struct task_struct *curr = rq->donor;
+ 	struct cfs_rq *cfs_rq = task_cfs_rq(curr);
+ 	struct sched_entity *se = &curr->se;
++
++#ifdef CONFIG_GROUNDHOG
++	if (gh_sealed)
++		return gh_put_behind(curr);
++#endif
+ 
+ 	/*
+ 	 * Are we the only task in the tree?
+--- a/kernel/sched/features.h
++++ b/kernel/sched/features.h
+@@ -55,7 +55,11 @@
+  *
+  * DELAY_ZERO clips the lag on dequeue (or wakeup) to 0.
+  */
++#ifdef CONFIG_GROUNDHOG
++SCHED_FEAT(DELAY_DEQUEUE, false)	/* who sleeps is not in the queue */
++#else
+ SCHED_FEAT(DELAY_DEQUEUE, true)
++#endif
+ SCHED_FEAT(DELAY_ZERO, true)
+ 
+ /*
+--- a/kernel/time/tick-sched.c
++++ b/kernel/time/tick-sched.c
+@@ -11,6 +11,7 @@
+ #include <linux/compiler.h>
+ #include <linux/cpu.h>
+ #include <linux/err.h>
++#include <linux/groundhog.h>
+ #include <linux/hrtimer.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel_stat.h>
+@@ -44,6 +45,18 @@
+ {
+ 	return &per_cpu(tick_cpu_sched, cpu);
+ }
++
++#ifdef CONFIG_GROUNDHOG
++/* How long the processor idled while it booted differs from boot to boot. */
++void gh_forget_idle_time(void)
++{
++	struct tick_sched *ts = this_cpu_ptr(&tick_cpu_sched);
++
++	ts->idle_sleeptime = 0;
++	ts->iowait_sleeptime = 0;
++	memset(kcpustat_this_cpu->cpustat, 0, sizeof(kcpustat_this_cpu->cpustat));
++}
++#endif
+ 
+ /*
+  * The time when the last jiffy update happened. Write access must hold
+--- a/mm/mmap.c
++++ b/mm/mmap.c
+@@ -9,6 +9,7 @@
+ 
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
++#include <linux/groundhog.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+ #include <linux/backing-dev.h>
+@@ -90,6 +91,8 @@
+ 	}
+ 	/* remove_protection_ptes reads vma->vm_page_prot without mmap_lock */
+ 	WRITE_ONCE(vma->vm_page_prot, vm_page_prot);
++	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed)
++		gh_close_new_pages(vma);
+ }
+ 
+ /*
