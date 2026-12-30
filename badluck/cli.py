@@ -26,6 +26,7 @@ from .wire import End
 
 _FAILS, _DIFFERS = 1, 2
 _NEWS_EVERY = 10.0
+_WORKERS = min((os.cpu_count() or 1) + 1, 32)
 
 
 @asynccontextmanager
@@ -156,7 +157,12 @@ def _parser() -> argparse.ArgumentParser:
             default=os.environ.get("BADLUCK_KERNEL"),
             help="the boot disk with badluck's kernel (default: $BADLUCK_KERNEL, or else the released one)",
         )
-        one.add_argument("--workers", type=int, default=(os.cpu_count() or 1) + 1, help="clones that live at a time")
+        one.add_argument(
+            "--workers",
+            type=int,
+            default=_WORKERS,
+            help="clones that live at a time (default: one more than processors here, at most 32)",
+        )
         one.add_argument("--times", type=int, default=times, help="how often a future is lived again")
 
     one = command("hunt", _hunt, "Try futures until one fails. Exit status 1: one did.")
