@@ -3,7 +3,7 @@ name = "badluck"
 version = "0.1.0"
 description = "Find the future in which a program fails, and live it again"
 readme = "README.md"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 license-files = ["LICENSE", "kernel/COPYING"]
 requires-python = ">=3.11"
 dependencies = ["virtax>=0.1.22"]
