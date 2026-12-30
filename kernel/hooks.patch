@@ -91,7 +91,17 @@
  #include <linux/ioport.h>
  #include <linux/export.h>
  #include <linux/syscore_ops.h>
-@@ -426,6 +427,10 @@
+@@ -257,7 +258,8 @@
+ 
+ /* Clock divisor */
+ #define APIC_DIVISOR 16
+-#define TSC_DIVISOR  8
++/* rounding to 8 ns depends on when the timer was set, which a boot does not repeat */
++#define TSC_DIVISOR  (IS_ENABLED(CONFIG_BADLUCK) ? 1 : 8)
+ 
+ /* i82489DX specific */
+ #define		I82489DX_BASE_DIVIDER		(((0x2) << 18))
+@@ -426,6 +428,10 @@
  	weak_wrmsr_fence();
  
  	tsc = rdtsc();
@@ -102,7 +112,7 @@
  	wrmsrq(MSR_IA32_TSC_DEADLINE, tsc + (((u64) delta) * TSC_DIVISOR));
  	return 0;
  }
-@@ -438,6 +443,11 @@
+@@ -438,6 +444,11 @@
  	if (evt->features & CLOCK_EVT_FEAT_DUMMY)
  		return 0;
  
@@ -114,7 +124,7 @@
  	v = apic_read(APIC_LVTT);
  	v |= (APIC_LVT_MASKED | LOCAL_TIMER_VECTOR);
  	apic_write(APIC_LVTT, v);
-@@ -1040,6 +1050,13 @@
+@@ -1040,6 +1051,13 @@
  
  	evt->event_handler(evt);
  }
