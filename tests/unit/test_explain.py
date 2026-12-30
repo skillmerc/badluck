@@ -46,7 +46,8 @@ def test_a_place_in_a_program_gets_its_name(case: Path) -> None:
 
 
 def test_a_stack_ends_at_main(case: Path) -> None:
-    spots = [Spot("/case/shop", offset_of(case / "shop", name)) for name in ("buy", "main", "buy")]
+    # from the second on they are return addresses, and point behind the call
+    spots = [Spot("/case/shop", offset_of(case / "shop", name) + 1) for name in ("buy", "main", "buy")]
     assert [line.split()[0] for line in Symbols(case).stack(spots)] == ["buy", "main"]
 
 
