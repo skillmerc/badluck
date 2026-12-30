@@ -5,7 +5,7 @@ said=$(mktemp)
 "$@" 2>&1 | tee "$said"
 status=${PIPESTATUS[0]}
 {
-  printf '```text\n$ %s\n' "${*/#"$HOME"\/venv\/bin\//}"
+  printf '```text\n$ %s\n' "${*##*/bin/}"
   grep -v '^  [0-9]* futures in ' "$said"
   printf '```\n'
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

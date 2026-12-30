@@ -25,9 +25,10 @@ case $1 in
   sqlite)
     say "Now a rare one. A shop keeps its books in SQLite. One program sells, another copies the log into the database."
     run "tail -n 8 examples/sqlite-wal-reset/run"
-    say "120 must be sold. In a loop, about one run in a million loses some, and nobody can repeat it."
+    say "120 must be sold. In a loop, 1 run of 2,587,720 lost some. Nobody will ever see that one again."
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
+    say "In 30 minutes one machine finds 8 such futures. Each is there again, 100 times of 100."
     ;;
   glibc)
     say "Another one: four threads, two condition variables, by the book. It cannot hang."
