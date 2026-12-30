@@ -1,0 +1,7 @@
+#!/bin/sh
+# Redis, over TCP, with eight clients at a time.
+redis-server --daemonize yes --appendonly yes --logfile /tmp/log > /dev/null
+until redis-cli ping > /dev/null 2>&1; do sleep 0.1; done
+point
+redis-benchmark -q -n 400 -c 8 -t set,incr,lpush | tr '\r' '\n' | grep summary -A 1
+redis-cli info stats | grep total_commands

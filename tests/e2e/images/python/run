@@ -1,0 +1,4 @@
+#!/bin/sh
+# Python with threads that sleep for random times, and asyncio with processes.
+point
+python3 work.py

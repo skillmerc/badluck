@@ -1,0 +1,5 @@
+#!/bin/sh
+# Node with four worker threads that share memory, and all that differs from run
+# to run elsewhere: time, random numbers, and who is first.
+point
+node work.js

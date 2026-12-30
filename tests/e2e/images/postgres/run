@@ -1,0 +1,15 @@
+#!/bin/sh
+# An unmodified Postgres from its official image, with four clients that move
+# money about at the same time. In the end no money may be missing.
+export PGDATA=/tmp/data PGUSER=postgres PGHOST=/tmp
+as_postgres() { su postgres -c "$*"; }
+
+as_postgres initdb --auth=trust > /dev/null 2>&1
+as_postgres pg_ctl start -w -o "'-k /tmp'" -l /tmp/log > /dev/null
+pgbench -q -i -s 1 2> /dev/null
+
+point
+pgbench -c 4 -j 2 -t 10 > bench 2>&1 || cat bench
+psql -Atc "SELECT count(*), sum(delta) = (SELECT sum(abalance) FROM pgbench_accounts) FROM pgbench_history" > books
+cat books
+[ "$(cat books)" = "40|t" ]

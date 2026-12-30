@@ -1,0 +1,2 @@
+image = "mirror.gcr.io/library/eclipse-temurin:25-jdk-alpine"
+memory = 1024
