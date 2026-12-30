@@ -95,7 +95,6 @@ static void look(void)
 	if (!is_power_of_2(bl.looks))
 		return;
 	bl.followed = current;
-	bl.found = false;
 	bl.path = (struct bl_circle){ };
 }
 
@@ -156,10 +155,22 @@ void bl_wind_up(void)
 	}
 }
 
-static void hold(struct pt_regs *regs, u64 memory)
+/*
+ * Is the task at the place where it is to be held? A circle may come by an
+ * address many times, so the registers have to be the lowest there as well.
+ * If it was another place on each round, that would look like something new.
+ */
+static bool at_lowest(struct bl_circle *circle, const struct pt_regs *regs)
+{
+	if (!circle->found)
+		circle->found = goes_round(circle, regs);
+	return circle->found && bl_registers(regs) == circle->lowest_state;
+}
+
+static void hold(struct pt_regs *regs)
 {
 	struct bl_task *me = &current->bl;
-	u64 like_this = bl_mix(bl_registers(regs), memory);
+	u64 like_this = bl_mix(bl_registers(regs), bl_hash_writable());
 
 	if (me->held_like != like_this)
 		bl.moved = true;
@@ -175,14 +186,12 @@ static void hold(struct pt_regs *regs, u64 memory)
 /* The followed task has done another step. */
 void bl_follow(struct pt_regs *regs)
 {
-	if (!bl.found)
-		bl.found = goes_round(&bl.path, regs);
-	if (bl.found && bl_registers(regs) == bl.path.lowest_state) {
+	if (at_lowest(&bl.path, regs)) {
 		bl.followed = NULL;
 		current->bl.circle = regs->ip;
 		current->bl.circle_execs = current->self_exec_id;
 		bl_note(BL_WAIT, regs->ip, 0, 0);
-		hold(regs, bl_hash_writable());
+		hold(regs);
 	} else if (bl.path.steps == ENOUGH) {
 		bl.followed = NULL;
 	}
@@ -197,8 +206,8 @@ void bl_came_round(struct pt_regs *regs)
 	if (me->passed != bl.logged)
 		me->passes = (struct bl_circle){ };
 	me->passed = bl.logged;
-	if (goes_round(&me->passes, regs))
-		hold(regs, me->passes.memory);
+	if (at_lowest(&me->passes, regs))
+		hold(regs);
 }
 
 /*

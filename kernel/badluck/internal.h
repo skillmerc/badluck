@@ -136,7 +136,6 @@ struct bl_state {
 	/* programs that go round in a circle */
 	struct task_struct *followed;	/* does it? */
 	struct bl_circle path;
-	bool	found;		/* it does, and will be held at its lowest point */
 	u32	looks;		/* how often the timer rang since the last event */
 	u64	wound;		/* when it was set, in the real TSC */
 	bool	anybody_waits;

@@ -12,6 +12,7 @@ struct bl_circle {
 	u64	memory;		/* and its memory when it was back there */
 	u64	lowest;		/* the lowest address on its way since */
 	u64	lowest_state;	/* and its registers there */
+	bool	found;		/* it does, and will be held there */
 };
 
 /* An instruction that a task was paused in the middle of: halves.c. */

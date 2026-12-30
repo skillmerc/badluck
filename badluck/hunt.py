@@ -16,6 +16,7 @@ import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
+from functools import cached_property
 from itertools import takewhile
 
 import virtax
@@ -33,19 +34,23 @@ _SPREAD = 33  # ... and the shortest a hundredth
 _TAKE_TURNS = 4  # one future in so many
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Terrain:
     """What the first runs of a case taught: where tasks meet, and how long a run takes in its own time."""
 
     places: tuple[Place, ...]
     nanos: int
 
-    @property
-    def kinds(self) -> list[list[Place]]:
-        """The accesses to memory and the system calls among the places, if there are any."""
-        memory = [place for place in self.places if place.call < 0]
-        calls = [place for place in self.places if place.call >= 0]
-        return [kind for kind in (memory, calls) if kind]
+    @cached_property
+    def kinds(self) -> list[list[list[Place]]]:
+        """The accesses to memory and the system calls among the places, if there are any.
+
+        Each is a list of addresses, and for each address there are the tasks that come to it. A program may have fifty
+        threads that all do the same, and one that does something else, once. That one shall not get lost among them."""
+        kinds: tuple[dict[tuple[int, int], list[Place]], ...] = ({}, {})
+        for place in self.places:
+            kinds[place.call >= 0].setdefault((place.address, place.code), []).append(place)
+        return [list(kind.values()) for kind in kinds if kind]
 
     @classmethod
     def of(cls, lessons: Sequence[Lesson]) -> Terrain:
@@ -79,7 +84,8 @@ def plan(number: int, terrain: Terrain) -> Future:
     pauses = []
     for _ in range(1 + int(draw() * _MOST_PAUSES)):
         kind = kinds[int(draw() * len(kinds))]
-        place = kind[int(draw() * len(kind))]
+        tasks = kind[int(draw() * len(kind))]
+        place = tasks[int(draw() * len(tasks))]
         arrival = 1 + int(draw() * place.seen)
         micros = terrain.nanos / 1000 / _LONGEST * _SPREAD ** -draw()
         pauses.append(Pause(place.pid, place.execs, place.address, place.code, arrival, max(1, int(micros))))
