@@ -57,6 +57,7 @@ jobs:
         with: { name: video, path: page }
 
   publish:
+    if: github.ref_name == 'main'
     needs: make
     runs-on: ubuntu-26.04
     timeout-minutes: 10

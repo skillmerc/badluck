@@ -25,10 +25,10 @@ case $1 in
   sqlite)
     say "Now a rare one. A shop keeps its books in SQLite. One program sells, another copies the log into the database."
     run "tail -n 8 examples/sqlite-wal-reset/run"
-    say "120 must be sold. In a loop, 1 run of 2,587,720 lost some. Nobody will ever see that one again."
+    say "120 must be sold. In a loop, 3 runs of 4,086,494 lost some. Nobody will ever see one of them again."
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
-    say "In 30 minutes one machine finds 8 such futures. Each is there again, 100 times of 100."
+    say "In 30 minutes one machine finds 13 such futures. Each is there again, 100 times of 100."
     ;;
   postgres)
     say "The last one is in Postgres. Two clerks write invoices, and SERIALIZABLE promises that no number is there twice."
