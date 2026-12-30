@@ -5,14 +5,14 @@ from typing import TypeVar
 import pytest
 import virtax
 
-from groundhog.future import Future
-from groundhog.wire import End, Event, Held, Moment, Place, Silent, Spot, Wire
+from badluck.future import Future
+from badluck.wire import End, Event, Held, Moment, Place, Silent, Spot, Wire
 
 T = TypeVar("T")
 
 RUN = (
-    b"@gh text 17\r\nwal\r\nok, 110 sold\r\n\r\n"
-    b'@gh end why="done" status=1 exits=985 events=1633 time=29852824 '
+    b"@bl text 17\r\nwal\r\nok, 110 sold\r\n\r\n"
+    b'@bl end why="done" status=1 exits=985 events=1633 time=29852824 '
     b"trace=561fe4cbf01f3899 memory=00000000000000ff\r\n"
 )
 
@@ -56,39 +56,39 @@ def test_a_run_is_read_to_its_end(size: int) -> None:
 
 def test_a_run_that_is_stopped_on_its_way() -> None:
     answer = (
-        b"@gh stopped event=474 time=8185942 pid=107 nr=18 comm=my shop\n@gh frame b1b5c /groundhog/sqlite3\n"
-        b"@gh stopped end\n"
+        b"@bl stopped event=474 time=8185942 pid=107 nr=18 comm=my shop\n@bl frame b1b5c /badluck/sqlite3\n"
+        b"@bl stopped end\n"
     )
     moment, asked = ask(answer, lambda wire: wire.run_to(Future(3, 4), 99))
     assert asked == b"run seed=3 rand=4 stop=99\n"
-    assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/groundhog/sqlite3", 0xB1B5C),))
+    assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/badluck/sqlite3", 0xB1B5C),))
 
 
 def test_places() -> None:
     answer = (
-        b"@gh place 107.3 4b1b5c -1 18 11 b1b5c /groundhog/sqlite3 sqlite3\n"
-        b"@gh place 9.1 40 3 1 0 40 ? my prog\n@gh places end\n"
+        b"@bl place 107.3 4b1b5c -1 18 11 b1b5c /badluck/sqlite3 sqlite3\n"
+        b"@bl place 9.1 40 3 1 0 40 ? my prog\n@bl places end\n"
     )
     places, _ = ask(answer, lambda wire: wire.places())
     assert places == [
-        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/groundhog/sqlite3", 0xB1B5C), "sqlite3"),
+        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/badluck/sqlite3", 0xB1B5C), "sqlite3"),
         Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog"),
     ]
 
 
 def test_events() -> None:
-    answer = b"@gh log 0 1000 enter 107 72 55f617 8224e11615700422 sqlite3\n@gh log end\n"
+    answer = b"@bl log 0 1000 enter 107 72 55f617 8224e11615700422 sqlite3\n@bl log end\n"
     events, _ = ask(answer, lambda wire: wire.events())
     assert events == [Event(0, 1000, "enter", 107, 72, 0x55F617, "sqlite3")]
 
 
 def test_pauses_that_began_and_one_that_did_not() -> None:
     answer = (
-        b"@gh pause 0 togo=0 event=474 time=8185942 comm=sqlite3\n@gh frame b1b5c /groundhog/sqlite3\n"
-        b"@gh frame 110d57 /groundhog/sqlite3\n@gh pause 1 togo=5 event=0 time=0 comm=\n@gh pauses end\n"
+        b"@bl pause 0 togo=0 event=474 time=8185942 comm=sqlite3\n@bl frame b1b5c /badluck/sqlite3\n"
+        b"@bl frame 110d57 /badluck/sqlite3\n@bl pause 1 togo=5 event=0 time=0 comm=\n@bl pauses end\n"
     )
     held, _ = ask(answer, lambda wire: wire.held())
-    stack = (Spot("/groundhog/sqlite3", 0xB1B5C), Spot("/groundhog/sqlite3", 0x110D57))
+    stack = (Spot("/badluck/sqlite3", 0xB1B5C), Spot("/badluck/sqlite3", 0x110D57))
     assert held == [Held(474, 8185942, "sqlite3", stack), Held(0, 0, "", ())]
 
 
@@ -99,13 +99,13 @@ def test_a_machine_that_falls_silent_is_quoted() -> None:
 
 def test_a_question_the_machine_does_not_know() -> None:
     with pytest.raises(ValueError, match="did not understand"):
-        ask(b"@gh what?\n", lambda wire: wire.run(Future()))
+        ask(b"@bl what?\n", lambda wire: wire.run(Future()))
 
 
 def test_a_case_that_ends_before_its_point_is_quoted() -> None:
     said = (
-        b"[    1.0] Run /init as init process\n@gh text 9\nno libfoo\n"
-        b'@gh end why="over before its point" status=127 exits=9 events=9 time=9 '
+        b"[    1.0] Run /init as init process\n@bl text 9\nno libfoo\n"
+        b'@bl end why="over before its point" status=127 exits=9 events=9 time=9 '
         b"trace=561fe4cbf01f3899 memory=0000000000000000\n"
     )
 

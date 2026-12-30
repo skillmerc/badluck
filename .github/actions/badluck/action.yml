@@ -1,5 +1,5 @@
-name: groundhog
-description: Install the groundhog command, and a one-server virtax to run it on
+name: badluck
+description: Install the badluck command, and a one-server virtax to run it on
 inputs:
   virtax:
     description: Also install virtax on this runner and fetch the kernel that this run built
@@ -18,6 +18,6 @@ runs:
     - if: inputs.virtax == 'true'
       shell: bash
       run: |
-        echo "GROUNDHOG_KERNEL=$PWD/kernel-built/groundhog-boot.raw" >> "$GITHUB_ENV"
+        echo "BADLUCK_KERNEL=$PWD/kernel-built/badluck-boot.raw" >> "$GITHUB_ENV"
         sudo chmod 666 /dev/kvm
         ci/virtax-up.sh

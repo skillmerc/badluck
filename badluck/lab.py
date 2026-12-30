@@ -1,8 +1,8 @@
-"""All that groundhog asks of virtax: disks, one machine that boots, one point, and many clones of it.
+"""All that badluck asks of virtax: disks, one machine that boots, one point, and many clones of it.
 
 A machine here is a plain `efi` machine without a network: a network would let the outside in. It has two disks. "boot"
-is groundhog's own: the kernel, and an empty file system that is the same everywhere. "files" is an archive of all that
-the machine shall find in that file system: the case's image, and the case itself in /groundhog. The machine unpacks it
+is badluck's own: the kernel, and an empty file system that is the same everywhere. "files" is an archive of all that
+the machine shall find in that file system: the case's image, and the case itself in /case. The machine unpacks it
 after it has been sealed. A file system that was made in the outside world would be a little different each time.
 
 All that a lab makes carries its tags, so what a killed run leaves behind can be found and removed.
@@ -25,7 +25,7 @@ from .wire import End, Gone, Moment, Wire
 
 T = TypeVar("T")
 
-_TAG = "groundhog"
+_TAG = "badluck"
 _PIECE = virtax.MiB
 _LARGEST_ARCHIVE = 4 * virtax.GiB  # and what is not used costs nothing
 _WAITS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0)
@@ -33,10 +33,10 @@ _WAITS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0)
 _FILL_BOOT = "gunzip > /dev/vdb && sync"
 _FILL_FILES = """
 set -eo pipefail
-mkdir -p /system/groundhog
-tar -x -C /system/groundhog
+mkdir -p /system/case
+tar -x -C /system/case
 cd /system
-touch -d @0 . groundhog
+touch -d @0 . case
 {
   find . -xdev ! -path ./lost+found | sort | cpio -o -H newc --renumber-inodes --ignore-devno
   head -c 1048576 /dev/zero
@@ -226,11 +226,11 @@ class Lab:
 
     def _name(self, what: str) -> str:
         self._made += 1
-        return f"groundhog-{what}-{self._made}"
+        return f"badluck-{what}-{self._made}"
 
 
 def _size_of_disk(image: bytes) -> int:
     """How large the disk is that this is the beginning of. Its partition table says where the last sector is."""
     if image[512:520] != b"EFI PART":
-        raise ValueError("groundhog's kernel comes as a boot disk, and this is none")
+        raise ValueError("badluck's kernel comes as a boot disk, and this is none")
     return (int.from_bytes(image[544:552], "little") + 1) * 512

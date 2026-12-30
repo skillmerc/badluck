@@ -20,14 +20,14 @@
 #include <asm/tlbflush.h>
 #include "internal.h"
 
-struct gh_place gh_places[GH_PLACES] __aligned(PAGE_SIZE);
+struct bl_place bl_places[BL_PLACES] __aligned(PAGE_SIZE);
 
-static struct gh_place *find_place(u32 pid, u32 execs, u64 ip)
+static struct bl_place *find_place(u32 pid, u32 execs, u64 ip)
 {
-	u32 i, first = hash_64(ip ^ ((u64)pid << 48), ilog2(GH_PLACES));
+	u32 i, first = hash_64(ip ^ ((u64)pid << 48), ilog2(BL_PLACES));
 
-	for (i = 0; i < GH_PLACES; i++) {
-		struct gh_place *place = &gh_places[(first + i) % GH_PLACES];
+	for (i = 0; i < BL_PLACES; i++) {
+		struct bl_place *place = &bl_places[(first + i) % BL_PLACES];
 
 		if (!place->seen || (place->pid == pid && place->execs == execs && place->ip == ip))
 			return place;
@@ -36,11 +36,11 @@ static struct gh_place *find_place(u32 pid, u32 execs, u64 ip)
 }
 
 /* The running task arrived at a place: a system call @nr, or -1 for memory. */
-void gh_count_place(struct pt_regs *regs, int nr)
+void bl_count_place(struct pt_regs *regs, int nr)
 {
-	struct gh_place *place = find_place(current->pid, current->self_exec_id, regs->ip);
+	struct bl_place *place = find_place(current->pid, current->self_exec_id, regs->ip);
 
-	if (!place || !gh_arrives(&place->last, regs))
+	if (!place || !bl_arrives(&place->last, regs))
 		return;
 	if (!place->seen++) {
 		place->ip = regs->ip;
@@ -48,25 +48,25 @@ void gh_count_place(struct pt_regs *regs, int nr)
 		place->execs = current->self_exec_id;
 		place->nr = nr;
 		strscpy(place->comm, current->comm, sizeof(place->comm));
-		gh_find_spot(&place->spot, regs->ip);
+		bl_find_spot(&place->spot, regs->ip);
 	}
 	if (nr_running() > 1)
 		place->contested++;
 }
 
-void gh_print_places(void)
+void bl_print_places(void)
 {
 	int i;
 
-	for (i = 0; i < GH_PLACES; i++) {
-		struct gh_place *place = &gh_places[i];
+	for (i = 0; i < BL_PLACES; i++) {
+		struct bl_place *place = &bl_places[i];
 
 		if (place->seen)
-			gh_print("@gh place %u.%u %llx %d %u %u %llx %s %s\n", place->pid, place->execs,
+			bl_print("@bl place %u.%u %llx %d %u %u %llx %s %s\n", place->pid, place->execs,
 				 place->ip, place->nr, place->seen, place->contested,
 				 place->spot.offset, place->spot.file, place->comm);
 	}
-	gh_print("@gh places end\n");
+	bl_print("@bl places end\n");
 }
 
 static pte_t *find_pte(struct mm_struct *mm, unsigned long address)
@@ -88,9 +88,9 @@ static void set_page_open(struct mm_struct *mm, unsigned long address, bool open
 }
 
 /* What Linux will map in @vma from now on. */
-void gh_close_new_pages(struct vm_area_struct *vma)
+void bl_close_new_pages(struct vm_area_struct *vma)
 {
-	if (gh.learn && (vma->vm_flags & VM_SHARED))
+	if (bl.learn && (vma->vm_flags & VM_SHARED))
 		vma->vm_page_prot = __pgprot(pgprot_val(vma->vm_page_prot) & ~_PAGE_USER);
 }
 
@@ -103,18 +103,18 @@ static void close_shared(struct mm_struct *mm)
 	for_each_vma(vmi, vma) {
 		if (!(vma->vm_flags & VM_SHARED))
 			continue;
-		gh_close_new_pages(vma);
+		bl_close_new_pages(vma);
 		for (address = vma->vm_start; address < vma->vm_end; address += PAGE_SIZE)
 			set_page_open(mm, address, false);
 	}
 }
 
 /* Only one task runs at a time, so the lists hold still while we look. */
-void gh_learn(void)
+void bl_learn(void)
 {
 	struct task_struct *p;
 
-	memset(gh_places, 0, sizeof(gh_places));
+	memset(bl_places, 0, sizeof(bl_places));
 	for_each_process(p)
 		if (p->mm)
 			close_shared(p->mm);
@@ -122,20 +122,20 @@ void gh_learn(void)
 }
 
 /* A page fault in user space. True: the page was one that we had closed. */
-bool gh_shared_fault(struct pt_regs *regs, unsigned long address)
+bool bl_shared_fault(struct pt_regs *regs, unsigned long address)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 	unsigned long *slot;
 	pte_t *pte;
 
-	if (!gh.learn)
+	if (!bl.learn)
 		return false;
 	pte = find_pte(current->mm, address);
 	if (!pte || (pte_val(*pte) & _PAGE_USER))
 		return false;
 	if (!me->opened) {
-		gh_count_place(regs, -1);
-		gh_step(regs);
+		bl_count_place(regs, -1);
+		bl_step(regs);
 	}
 	/* an instruction may need some pages, a long string many in a row */
 	slot = &me->open[me->opened++ % ARRAY_SIZE(me->open)];
@@ -149,9 +149,9 @@ bool gh_shared_fault(struct pt_regs *regs, unsigned long address)
 }
 
 /* The instruction that was let through is done. */
-void gh_close_again(void)
+void bl_close_again(void)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 	int i;
 
 	if (!me->opened)

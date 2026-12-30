@@ -4,9 +4,9 @@
     instruction set this CPU supports.  This could be done in user space,
     but it's not easy, and we've already done it here.  */
  
-+#ifdef CONFIG_GROUNDHOG
-+#include <linux/groundhog.h>
-+#define ELF_HWCAP		(gh_sealed ? gh_hwcap() : boot_cpu_data.x86_capability[CPUID_1_EDX])
++#ifdef CONFIG_BADLUCK
++#include <linux/badluck.h>
++#define ELF_HWCAP		(bl_sealed ? bl_hwcap() : boot_cpu_data.x86_capability[CPUID_1_EDX])
 +#else
  #define ELF_HWCAP		(boot_cpu_data.x86_capability[CPUID_1_EDX])
 +#endif
@@ -19,14 +19,14 @@
  #ifndef _ASM_IRQ_WORK_H
  #define _ASM_IRQ_WORK_H
  
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <asm/cpufeature.h>
  
  #ifdef CONFIG_X86_LOCAL_APIC
  static inline bool arch_irq_work_has_interrupt(void)
  {
 -	return boot_cpu_has(X86_FEATURE_APIC);
-+	return boot_cpu_has(X86_FEATURE_APIC) && !(IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed);
++	return boot_cpu_has(X86_FEATURE_APIC) && !(IS_ENABLED(CONFIG_BADLUCK) && bl_sealed);
  }
  #else
  static inline bool arch_irq_work_has_interrupt(void)
@@ -37,7 +37,7 @@
  	unsigned long diff = oldflags ^ newflags;
  
 +	/* a stale entry faults or not as the TLB pleases: leave none */
-+	if (IS_ENABLED(CONFIG_GROUNDHOG))
++	if (IS_ENABLED(CONFIG_BADLUCK))
 +		return true;
 +
  	BUILD_BUG_ON(flush_on_clear & software_flags);
@@ -50,15 +50,15 @@
  #include <asm/msr.h>
  
 +/*
-+ * A sealed groundhog machine reads its own clock. The vDSO and the boot stub
++ * A sealed badluck machine reads its own clock. The vDSO and the boot stub
 + * are not part of the kernel's image and never get to see it.
 + */
-+#if defined(CONFIG_GROUNDHOG) && !defined(BUILD_VDSO) && !defined(GH_NO_CLOCK)
-+extern int gh_sealed;
-+extern u64 gh_tsc(void);
-+#define GH_CLOCK() do { if (unlikely(gh_sealed)) return gh_tsc(); } while (0)
++#if defined(CONFIG_BADLUCK) && !defined(BUILD_VDSO) && !defined(BL_NO_CLOCK)
++extern int bl_sealed;
++extern u64 bl_tsc(void);
++#define BL_CLOCK() do { if (unlikely(bl_sealed)) return bl_tsc(); } while (0)
 +#else
-+#define GH_CLOCK() do { } while (0)
++#define BL_CLOCK() do { } while (0)
 +#endif
 +
  /**
@@ -68,7 +68,7 @@
  {
  	EAX_EDX_DECLARE_ARGS(val, low, high);
  
-+	GH_CLOCK();
++	BL_CLOCK();
  	asm volatile("rdtsc" : EAX_EDX_RET(val, low, high));
  
  	return EAX_EDX_VAL(val, low, high);
@@ -77,7 +77,7 @@
  {
  	EAX_EDX_DECLARE_ARGS(val, low, high);
 +
-+	GH_CLOCK();
++	BL_CLOCK();
  
  	/*
  	 * The RDTSC instruction is not ordered relative to memory
@@ -87,7 +87,7 @@
  #include <linux/interrupt.h>
  #include <linux/memblock.h>
  #include <linux/ftrace.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/ioport.h>
  #include <linux/export.h>
  #include <linux/syscore_ops.h>
@@ -95,8 +95,8 @@
  	weak_wrmsr_fence();
  
  	tsc = rdtsc();
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
-+		gh_timer_at(tsc + (((u64) delta) * TSC_DIVISOR));
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed) {
++		bl_timer_at(tsc + (((u64) delta) * TSC_DIVISOR));
 +		return 0;
 +	}
  	wrmsrq(MSR_IA32_TSC_DEADLINE, tsc + (((u64) delta) * TSC_DIVISOR));
@@ -106,8 +106,8 @@
  	if (evt->features & CLOCK_EVT_FEAT_DUMMY)
  		return 0;
  
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
-+		gh_timer_at(0);
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed) {
++		bl_timer_at(0);
 +		return 0;
 +	}
 +
@@ -119,8 +119,8 @@
  	evt->event_handler(evt);
  }
 +
-+#ifdef CONFIG_GROUNDHOG
-+void gh_timer_interrupt(void)
++#ifdef CONFIG_BADLUCK
++void bl_timer_interrupt(void)
 +{
 +	local_apic_timer_interrupt();
 +}
@@ -132,7 +132,7 @@
 +++ b/arch/x86/kernel/cpu/proc.c
 @@ -1,4 +1,5 @@
  // SPDX-License-Identifier: GPL-2.0
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/smp.h>
  #include <linux/timex.h>
  #include <linux/string.h>
@@ -140,8 +140,8 @@
  	unsigned int cpu;
  	int i;
  
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
-+		gh_show_cpuinfo(m);
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed) {
++		bl_show_cpuinfo(m);
 +		return 0;
 +	}
  	cpu = c->cpu_index;
@@ -155,7 +155,7 @@
  	WARN_ON_FPU(err);
 +
 +	/* all of it is there: do not keep what the processor thinks is unused */
-+	if (IS_ENABLED(CONFIG_GROUNDHOG))
++	if (IS_ENABLED(CONFIG_BADLUCK))
 +		fpstate->regs.xsave.header.xfeatures |= mask;
  }
  
@@ -166,7 +166,7 @@
  #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
  
  #include <linux/errno.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/kernel.h>
  #include <linux/mm.h>
  #include <linux/smp.h>
@@ -175,7 +175,7 @@
  void arch_cpu_idle_enter(void)
  {
 -	tsc_verify_tsc_adjust(false);
-+	if (!IS_ENABLED(CONFIG_GROUNDHOG) || !gh_sealed)
++	if (!IS_ENABLED(CONFIG_BADLUCK) || !bl_sealed)
 +		tsc_verify_tsc_adjust(false);
  	local_touch_nmi();
  }
@@ -184,9 +184,9 @@
   */
  void __cpuidle arch_cpu_idle(void)
  {
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed) {
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed) {
 +		instrumentation_begin();
-+		gh_idle();
++		bl_idle();
 +		instrumentation_end();
 +		return;
 +	}
@@ -199,7 +199,7 @@
  #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
  
  #include <linux/context_tracking.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/interrupt.h>
  #include <linux/kallsyms.h>
  #include <linux/kmsan.h>
@@ -207,7 +207,7 @@
  
  	cond_local_irq_enable(regs);
  
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && user_mode(regs) && gh_fixup_gp(regs))
++	if (IS_ENABLED(CONFIG_BADLUCK) && user_mode(regs) && bl_fixup_gp(regs))
 +		goto exit;
 +
  	if (static_cpu_has(X86_FEATURE_UMIP)) {
@@ -217,7 +217,7 @@
  
  static void do_int3_user(struct pt_regs *regs)
  {
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed && gh_trapped(regs))
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed && bl_trapped(regs))
 +		return;
  	if (do_int3(regs))
  		return;
@@ -227,7 +227,7 @@
  	irqentry_enter_from_user_mode(regs);
  	instrumentation_begin();
 +
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed && gh_stepped(regs))
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed && bl_stepped(regs))
 +		goto out;
  
  	/*
@@ -239,7 +239,7 @@
  				  CLOCK_SOURCE_MUST_VERIFY,
  	.id			= CSID_X86_TSC_EARLY,
 -	.vdso_clock_mode	= VDSO_CLOCKMODE_TSC,
-+	.vdso_clock_mode	= IS_ENABLED(CONFIG_GROUNDHOG) ?
++	.vdso_clock_mode	= IS_ENABLED(CONFIG_BADLUCK) ?
 +				  VDSO_CLOCKMODE_NONE : VDSO_CLOCKMODE_TSC,
  	.enable			= tsc_cs_enable,
  	.resume			= tsc_resume,
@@ -249,7 +249,7 @@
  				  CLOCK_SOURCE_VERIFY_PERCPU,
  	.id			= CSID_X86_TSC,
 -	.vdso_clock_mode	= VDSO_CLOCKMODE_TSC,
-+	.vdso_clock_mode	= IS_ENABLED(CONFIG_GROUNDHOG) ?
++	.vdso_clock_mode	= IS_ENABLED(CONFIG_BADLUCK) ?
 +				  VDSO_CLOCKMODE_NONE : VDSO_CLOCKMODE_TSC,
  	.enable			= tsc_cs_enable,
  	.resume			= tsc_resume,
@@ -259,7 +259,7 @@
  	 * the refined calibration and directly register it as a clocksource.
  	 */
 -	if (boot_cpu_has(X86_FEATURE_TSC_KNOWN_FREQ)) {
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) || boot_cpu_has(X86_FEATURE_TSC_KNOWN_FREQ)) {
++	if (IS_ENABLED(CONFIG_BADLUCK) || boot_cpu_has(X86_FEATURE_TSC_KNOWN_FREQ)) {
  		if (boot_cpu_has(X86_FEATURE_ART)) {
  			have_art = true;
  			clocksource_tsc.base = &art_base_clk;
@@ -269,7 +269,7 @@
   *  Copyright (C) 2001, 2002 Andi Kleen, SuSE Labs.
   *  Copyright (C) 2008-2009, Red Hat Inc., Ingo Molnar
   */
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/sched.h>		/* test_thread_flag(), ...	*/
  #include <linux/sched/task_stack.h>	/* task_stack_*(), ...		*/
  #include <linux/kdebug.h>		/* oops_begin/end, ...		*/
@@ -278,8 +278,8 @@
  
  	instrumentation_begin();
 -	handle_page_fault(regs, error_code, address);
-+	if (!IS_ENABLED(CONFIG_GROUNDHOG) || !gh_sealed || !user_mode(regs) ||
-+	    !gh_shared_fault(regs, address))
++	if (!IS_ENABLED(CONFIG_BADLUCK) || !bl_sealed || !user_mode(regs) ||
++	    !bl_shared_fault(regs, address))
 +		handle_page_fault(regs, error_code, address);
  	instrumentation_end();
  
@@ -290,7 +290,7 @@
  #include <linux/slab.h>
  #include <linux/blkdev.h>
  #include <linux/hdreg.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/module.h>
  #include <linux/mutex.h>
  #include <linux/interrupt.h>
@@ -299,15 +299,15 @@
  	}
  
 -	if (bd->last && virtqueue_kick_prepare(vblk->vqs[qid].vq))
-+	if ((bd->last || IS_ENABLED(CONFIG_GROUNDHOG)) &&
++	if ((bd->last || IS_ENABLED(CONFIG_BADLUCK)) &&
 +	    virtqueue_kick_prepare(vblk->vqs[qid].vq))
  		notify = true;
  	spin_unlock_irqrestore(&vblk->vqs[qid].lock, flags);
  
  	if (notify)
  		virtqueue_notify(vblk->vqs[qid].vq);
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed)
-+		gh_disk_submitted(vblk->vqs[qid].vq);
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
++		bl_disk_submitted(vblk->vqs[qid].vq);
  	return BLK_STS_OK;
  }
  
@@ -316,8 +316,8 @@
  static const struct blk_mq_ops virtio_mq_ops = {
  	.queue_rq	= virtio_queue_rq,
 -	.queue_rqs	= virtio_queue_rqs,
-+	/* groundhog hands requests over one by one */
-+	.queue_rqs	= IS_ENABLED(CONFIG_GROUNDHOG) ? NULL : virtio_queue_rqs,
++	/* badluck hands requests over one by one */
++	.queue_rqs	= IS_ENABLED(CONFIG_BADLUCK) ? NULL : virtio_queue_rqs,
  	.commit_rqs	= virtio_commit_rqs,
  	.complete	= virtblk_request_done,
  	.map_queues	= virtblk_map_queues,
@@ -327,7 +327,7 @@
  
  #include <linux/utsname.h>
  #include <linux/module.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/kernel.h>
  #include <linux/major.h>
  #include <linux/string.h>
@@ -335,9 +335,9 @@
  #include <asm/irq_regs.h>
  #include <asm/io.h>
  
-+#ifdef CONFIG_GROUNDHOG
++#ifdef CONFIG_BADLUCK
 +#undef random_get_entropy
-+#define random_get_entropy() (gh_sealed ? gh_ticks() : rdtsc())
++#define random_get_entropy() (bl_sealed ? bl_ticks() : rdtsc())
 +#endif
 +
  /*********************************************************************
@@ -348,9 +348,9 @@
  	.lock = __SPIN_LOCK_UNLOCKED(input_pool.lock),
  };
 +
-+#ifdef CONFIG_GROUNDHOG
++#ifdef CONFIG_BADLUCK
 +/* Forget all that was random. From here every number follows from @seed. */
-+void gh_seed_random(u64 seed)
++void bl_seed_random(u64 seed)
 +{
 +	unsigned long flags;
 +
@@ -370,7 +370,7 @@
  
  if VIRT_DRIVERS
  
-+source "drivers/virt/groundhog/Kconfig"
++source "drivers/virt/badluck/Kconfig"
 +
  config VMGENID
  	tristate "Virtual Machine Generation ID driver"
@@ -381,7 +381,7 @@
  #
  
  obj-$(CONFIG_FSL_HV_MANAGER)	+= fsl_hypervisor.o
-+obj-$(CONFIG_GROUNDHOG)		+= groundhog/
++obj-$(CONFIG_BADLUCK)		+= badluck/
  obj-$(CONFIG_VMGENID)		+= vmgenid.o
  obj-y				+= vboxguest/
  
@@ -391,7 +391,7 @@
  #include <linux/virtio_config.h>
  #include <linux/device.h>
  #include <linux/slab.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/module.h>
  #include <linux/hrtimer.h>
  #include <linux/dma-mapping.h>
@@ -400,9 +400,9 @@
  }
  EXPORT_SYMBOL_GPL(vring_interrupt);
 +
-+#ifdef CONFIG_GROUNDHOG
++#ifdef CONFIG_BADLUCK
 +/* Has the device finished with every buffer it was given? */
-+bool gh_vq_drained(struct virtqueue *_vq)
++bool bl_vq_drained(struct virtqueue *_vq)
 +{
 +	struct vring_virtqueue *vq = to_vvq(_vq);
 +	u16 used = virtio16_to_cpu(_vq->vdev, READ_ONCE(vq->split.vring.used->idx));
@@ -419,8 +419,8 @@
  
  	instrumentation_begin();
  	local_irq_enable();
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
-+		gh_enter(regs, syscall);
++	if (IS_ENABLED(CONFIG_BADLUCK) && unlikely(bl_sealed))
++		bl_enter(regs, syscall);
  	ret = syscall_enter_from_user_mode_work(regs, syscall);
  	instrumentation_end();
  
@@ -430,7 +430,7 @@
  #include <linux/static_call_types.h>
  #include <linux/syscalls.h>
  #include <linux/context_tracking.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/tick.h>
  #include <linux/kmsan.h>
  #include <linux/unwind_deferred.h>
@@ -438,8 +438,8 @@
  	user_exit_irqoff();
  
  	instrumentation_begin();
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
-+		gh_disarm();
++	if (IS_ENABLED(CONFIG_BADLUCK) && unlikely(bl_sealed))
++		bl_disarm();
  	kmsan_unpoison_entry_regs(regs);
  	trace_hardirqs_off_finish();
  	instrumentation_end();
@@ -447,8 +447,8 @@
  
  	lockdep_assert_irqs_disabled();
  
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
-+		gh_exit(regs);
++	if (IS_ENABLED(CONFIG_BADLUCK) && unlikely(bl_sealed))
++		bl_exit(regs);
 +
  	/* Flush pending rcuog wakeup before the last need_resched() check */
  	tick_nohz_user_enter_prepare();
@@ -457,8 +457,8 @@
  	if (unlikely(ti_work & EXIT_TO_USER_MODE_WORK))
  		ti_work = exit_to_user_mode_loop(regs, ti_work);
 +
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && unlikely(gh_sealed))
-+		gh_arm();
++	if (IS_ENABLED(CONFIG_BADLUCK) && unlikely(bl_sealed))
++		bl_arm();
  
  	arch_exit_to_user_mode_prepare(regs, ti_work);
  
@@ -469,7 +469,7 @@
  static inline bool vma_has_recency(const struct vm_area_struct *vma)
  {
 +	/* the accessed bit may be set by speculation: do not look at it */
-+	if (IS_ENABLED(CONFIG_GROUNDHOG))
++	if (IS_ENABLED(CONFIG_BADLUCK))
 +		return false;
 +
  	if (vma->vm_flags & (VM_SEQ_READ | VM_RAND_READ))
@@ -481,7 +481,7 @@
  #include <linux/cache.h>
  #include <linux/irqflags_types.h>
  #include <linux/smp_types.h>
-+#include <linux/groundhog_task.h>
++#include <linux/badluck_task.h>
  #include <linux/pid_types.h>
  #include <linux/sem_types.h>
  #include <linux/shm.h>
@@ -491,8 +491,8 @@
  	struct unwind_task_info		unwind_info;
 +#endif
 +
-+#ifdef CONFIG_GROUNDHOG
-+	struct gh_task			gh;
++#ifdef CONFIG_BADLUCK
++	struct bl_task			bl;
  #endif
  
  	/* CPU-specific state of this task: */
@@ -502,7 +502,7 @@
   */
  
  #include <linux/anon_inodes.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/slab.h>
  #include <linux/sched/autogroup.h>
  #include <linux/sched/mm.h>
@@ -510,8 +510,8 @@
  	unwind_task_init(p);
  
  	/* Perform scheduler related setup. Assign this task to a CPU. */
-+#ifdef CONFIG_GROUNDHOG
-+	p->gh = (struct gh_task){ };
++#ifdef CONFIG_BADLUCK
++	p->bl = (struct bl_task){ };
 +#endif
  	retval = sched_fork(clone_flags, p);
  	if (retval)
@@ -520,9 +520,9 @@
  
  	/* ok, now we should be set up.. */
  	p->pid = pid_nr(pid);
-+#ifdef CONFIG_GROUNDHOG
-+	if (gh_sealed)
-+		gh_new_task(p);
++#ifdef CONFIG_BADLUCK
++	if (bl_sealed)
++		bl_new_task(p);
 +#endif
  	if (clone_flags & CLONE_THREAD) {
  		p->group_leader = current->group_leader;
@@ -533,7 +533,7 @@
  #include <linux/mmap_lock.h>
  #include <linux/hugetlb_inline.h>
  #include <linux/jiffies.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/mm_api.h>
  #include <linux/highmem.h>
  #include <linux/spinlock_api.h>
@@ -541,9 +541,9 @@
  	if (unlikely(se == pse))
  		return;
  
-+#ifdef CONFIG_GROUNDHOG
-+	if (gh_sealed) {
-+		if (p->gh.prio > donor->gh.prio)
++#ifdef CONFIG_BADLUCK
++	if (bl_sealed) {
++		if (p->bl.prio > donor->bl.prio)
 +			resched_curr(rq);
 +		return;
 +	}
@@ -556,14 +556,14 @@
  	resched_curr_lazy(rq);
  }
  
-+#ifdef CONFIG_GROUNDHOG
-+/* The runnable task that comes first in groundhog's order. NULL: all are held. */
-+static struct task_struct *gh_first(struct rq *rq)
++#ifdef CONFIG_BADLUCK
++/* The runnable task that comes first in badluck's order. NULL: all are held. */
++static struct task_struct *bl_first(struct rq *rq)
 +{
 +	struct task_struct *p, *first = NULL;
 +
 +	list_for_each_entry(p, &rq->cfs_tasks, se.group_node)
-+		if ((!first || p->gh.prio > first->gh.prio) && !gh_is_paused(p))
++		if ((!first || p->bl.prio > first->bl.prio) && !bl_is_paused(p))
 +			first = p;
 +	return first;
 +}
@@ -576,11 +576,11 @@
  	if (!cfs_rq->nr_queued)
  		return NULL;
  
-+#ifdef CONFIG_GROUNDHOG
-+	if (gh_sealed) {
++#ifdef CONFIG_BADLUCK
++	if (bl_sealed) {
 +		if (cfs_rq->curr && cfs_rq->curr->on_rq)
 +			update_curr(cfs_rq);
-+		return gh_first(rq);
++		return bl_first(rq);
 +	}
 +#endif
 +
@@ -592,9 +592,9 @@
  	struct cfs_rq *cfs_rq = task_cfs_rq(curr);
  	struct sched_entity *se = &curr->se;
 +
-+#ifdef CONFIG_GROUNDHOG
-+	if (gh_sealed)
-+		return gh_put_behind(curr);
++#ifdef CONFIG_BADLUCK
++	if (bl_sealed)
++		return bl_put_behind(curr);
 +#endif
  
  	/*
@@ -605,7 +605,7 @@
   *
   * DELAY_ZERO clips the lag on dequeue (or wakeup) to 0.
   */
-+#ifdef CONFIG_GROUNDHOG
++#ifdef CONFIG_BADLUCK
 +SCHED_FEAT(DELAY_DEQUEUE, false)	/* who sleeps is not in the queue */
 +#else
  SCHED_FEAT(DELAY_DEQUEUE, true)
@@ -619,7 +619,7 @@
  #include <linux/compiler.h>
  #include <linux/cpu.h>
  #include <linux/err.h>
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/hrtimer.h>
  #include <linux/interrupt.h>
  #include <linux/kernel_stat.h>
@@ -628,9 +628,9 @@
  	return &per_cpu(tick_cpu_sched, cpu);
  }
 +
-+#ifdef CONFIG_GROUNDHOG
++#ifdef CONFIG_BADLUCK
 +/* How long the processor idled while it booted differs from boot to boot. */
-+void gh_forget_idle_time(void)
++void bl_forget_idle_time(void)
 +{
 +	struct tick_sched *ts = this_cpu_ptr(&tick_cpu_sched);
 +
@@ -648,7 +648,7 @@
  
  #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
  
-+#include <linux/groundhog.h>
++#include <linux/badluck.h>
  #include <linux/kernel.h>
  #include <linux/slab.h>
  #include <linux/backing-dev.h>
@@ -656,8 +656,8 @@
  	}
  	/* remove_protection_ptes reads vma->vm_page_prot without mmap_lock */
  	WRITE_ONCE(vma->vm_page_prot, vm_page_prot);
-+	if (IS_ENABLED(CONFIG_GROUNDHOG) && gh_sealed)
-+		gh_close_new_pages(vma);
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
++		bl_close_new_pages(vma);
  }
  
  /*

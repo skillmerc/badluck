@@ -21,12 +21,12 @@ jobs:
         version: [3.51.2, 3.51.3]
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/groundhog
+      - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
       - run: examples/sqlite-wal-reset/build ${{ matrix.version }}
-      - run: groundhog hunt examples/sqlite-wal-reset --minutes 30 --all | tee found.txt || [ "${PIPESTATUS[0]}" = 1 ]
-      - run: grep '^[0-9]* futures in' found.txt | sed 's/^/SQLite ${{ matrix.version }}, groundhog, /' >> "$GITHUB_STEP_SUMMARY"
+      - run: badluck hunt examples/sqlite-wal-reset --minutes 30 --all | tee found.txt || [ "${PIPESTATUS[0]}" = 1 ]
+      - run: grep '^[0-9]* futures in' found.txt | sed 's/^/SQLite ${{ matrix.version }}, badluck, /' >> "$GITHUB_STEP_SUMMARY"
       - name: The bug is found, and found again in every clone
         if: matrix.version == '3.51.2'
         run: grep '^100 of 100 clones:' found.txt | tee -a "$GITHUB_STEP_SUMMARY"
@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/groundhog
+      - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: examples/sqlite-wal-reset/build 3.51.2
-      - run: python bench/timings.py examples/sqlite-wal-reset "$GROUNDHOG_KERNEL" 200 20 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python bench/timings.py examples/sqlite-wal-reset "$BADLUCK_KERNEL" 200 20 | tee -a "$GITHUB_STEP_SUMMARY"

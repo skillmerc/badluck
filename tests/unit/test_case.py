@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import virtax
 
-from groundhog.case import Case
+from badluck.case import Case
 
 
 @pytest.fixture
@@ -24,14 +24,14 @@ def test_a_directory_with_a_program_run_is_enough(directory: Path) -> None:
 
 
 def test_settings(directory: Path) -> None:
-    (directory / "groundhog.toml").write_text('image = "docker.io/library/debian:13"\nmemory = 512\n')
+    (directory / "badluck.toml").write_text('image = "docker.io/library/debian:13"\nmemory = 512\n')
     assert Case.load(directory) == Case(directory, "docker.io/library/debian:13", 512 * virtax.MiB)
 
 
 @pytest.mark.parametrize("text", ["imige = 'x'", "memory = '512M'", "image = 7"])
 def test_settings_that_mean_nothing_are_refused(directory: Path, text: str) -> None:
-    (directory / "groundhog.toml").write_text(text)
-    with pytest.raises(ValueError, match=r"groundhog\.toml"):
+    (directory / "badluck.toml").write_text(text)
+    with pytest.raises(ValueError, match=r"badluck\.toml"):
         Case.load(directory)
 
 

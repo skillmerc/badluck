@@ -1,7 +1,7 @@
-from groundhog.hunt import Terrain, plan
-from groundhog.wire import End, Place, Spot
+from badluck.hunt import Terrain, plan
+from badluck.wire import End, Place, Spot
 
-PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/groundhog/x", n), "x") for n in range(40))
+PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/badluck/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
 
 
@@ -28,7 +28,7 @@ def test_the_first_futures_have_no_pauses() -> None:
 
 def test_what_lessons_teach() -> None:
     def place(call: int, seen: int, contested: int, address: int = 0x40) -> Place:
-        return Place(100, 2, address, call, seen, contested, Spot("/groundhog/x", address), "x")
+        return Place(100, 2, address, call, seen, contested, Spot("/badluck/x", address), "x")
 
     fcntl, getpid, memory = 72, 39, -1
     first = End("done", 0, 9, 9, 5_000_000, "0" * 16, "0" * 16, "")

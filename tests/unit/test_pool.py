@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import aclosing
 
-from groundhog.pool import at_a_time
+from badluck.pool import at_a_time
 
 
 def test_no_more_than_the_limit_at_once_and_everything_is_done() -> None:

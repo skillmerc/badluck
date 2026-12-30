@@ -35,13 +35,13 @@
 			 X86_EFLAGS_SF | X86_EFLAGS_DF | X86_EFLAGS_OF)
 
 /* All that the next steps of a program follow from, but memory. */
-u64 gh_registers(const struct pt_regs *regs)
+u64 bl_registers(const struct pt_regs *regs)
 {
 	const unsigned long *one = (const unsigned long *)regs;
-	u64 state = gh_mix(gh_mix(regs->ip, regs->sp), regs->flags & FLAGS);
+	u64 state = bl_mix(bl_mix(regs->ip, regs->sp), regs->flags & FLAGS);
 
 	while (one != &regs->orig_ax)
-		state = gh_mix(state, *one++);
+		state = bl_mix(state, *one++);
 	return state;
 }
 
@@ -51,12 +51,12 @@ u64 gh_registers(const struct pt_regs *regs)
  * as Brent does it. Memory takes longer to look at than registers, so it is
  * looked at only twice before the next step that is kept.
  */
-static bool goes_round(struct gh_circle *circle, const struct pt_regs *regs)
+static bool goes_round(struct bl_circle *circle, const struct pt_regs *regs)
 {
-	u64 state = gh_registers(regs);
+	u64 state = bl_registers(regs);
 
 	if (circle->steps && state == circle->mark && ++circle->back <= 2) {
-		u64 memory = gh_hash_writable();
+		u64 memory = bl_hash_writable();
 
 		if (circle->back == 2 && memory == circle->memory)
 			return true;
@@ -79,84 +79,84 @@ static bool goes_round(struct gh_circle *circle, const struct pt_regs *regs)
 /* The interrupt. It says that a program has been running for a while. */
 static void look(void)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 
 	this_cpu_dec(irq_stat.x86_platform_ipis);
 	apic_write(APIC_TMICT, A_WHILE);
 	me->quiet = true;
-	if (gh.followed || me->steps || !is_power_of_2(++gh.looks))
+	if (bl.followed || me->steps || !is_power_of_2(++bl.looks))
 		return;
-	gh.followed = current;
-	gh.found = false;
-	gh.path = (struct gh_circle){ };
+	bl.followed = current;
+	bl.found = false;
+	bl.path = (struct bl_circle){ };
 }
 
 /* The interrupt's timer. Linux had it for its own clock, which is ours now. */
-void gh_begin_to_look(void)
+void bl_begin_to_look(void)
 {
 	x86_platform_ipi_callback = look;
 	apic_write(APIC_TDCR, APIC_TDR_DIV_16);
 	apic_write(APIC_LVTT, X86_PLATFORM_IPI_VECTOR);
-	gh.wound = 0;
+	bl.wound = 0;
 }
 
 /* The running task did something, so it goes in no circle. */
-void gh_wind_up(void)
+void bl_wind_up(void)
 {
 	u32 low, high;
 	u64 now;
 
-	gh.followed = NULL;
-	gh.looks = 0;
+	bl.followed = NULL;
+	bl.looks = 0;
 	asm volatile("rdtsc" : "=a" (low), "=d" (high));
 	now = low | (u64)high << 32;
-	if (now - gh.wound > NOT_YET) {		/* a write to the APIC is slow */
-		gh.wound = now;
+	if (now - bl.wound > NOT_YET) {		/* a write to the APIC is slow */
+		bl.wound = now;
 		apic_write(APIC_TMICT, A_WHILE);
 	}
 }
 
 static void hold(struct pt_regs *regs, u64 memory)
 {
-	struct gh_task *me = &current->gh;
-	u64 like_this = gh_mix(gh_registers(regs), memory);
+	struct bl_task *me = &current->bl;
+	u64 like_this = bl_mix(bl_registers(regs), memory);
 
 	if (me->held_like != like_this)
-		gh.moved = true;
+		bl.moved = true;
 	me->held_like = like_this;
 	me->waits = true;
-	me->passes = (struct gh_circle){ };
-	gh.anybody_waits = true;
-	gh.looks = 0;
-	gh_step(regs);
+	me->passes = (struct bl_circle){ };
+	bl.anybody_waits = true;
+	bl.looks = 0;
+	bl_step(regs);
 	set_tsk_need_resched(current);
 }
 
 /* The followed task has done another step. */
-void gh_follow(struct pt_regs *regs)
+void bl_follow(struct pt_regs *regs)
 {
-	if (!gh.found)
-		gh.found = goes_round(&gh.path, regs);
-	if (gh.found && gh_registers(regs) == gh.path.lowest_state) {
-		gh.followed = NULL;
-		current->gh.circle = regs->ip;
-		current->gh.circle_execs = current->self_exec_id;
-		gh_note(GH_WAIT, regs->ip, 0, 0);
-		hold(regs, gh_hash_writable());
-	} else if (gh.path.steps == ENOUGH) {
-		gh.followed = NULL;
+	if (!bl.found)
+		bl.found = goes_round(&bl.path, regs);
+	if (bl.found && bl_registers(regs) == bl.path.lowest_state) {
+		bl.followed = NULL;
+		current->bl.circle = regs->ip;
+		current->bl.circle_execs = current->self_exec_id;
+		bl_note(BL_WAIT, regs->ip, 0, 0);
+		hold(regs, bl_hash_writable());
+	} else if (bl.path.steps == ENOUGH) {
+		bl.followed = NULL;
 	}
 }
 
 /* A task has come to the point where it was held before. No need to follow it. */
-void gh_came_round(struct pt_regs *regs)
+void bl_came_round(struct pt_regs *regs)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 
-	gh.followed = NULL;
-	if (me->passed != gh.logged)
-		me->passes = (struct gh_circle){ };
-	me->passed = gh.logged;
+	bl.followed = NULL;
+	if (me->passed != bl.logged)
+		me->passes = (struct bl_circle){ };
+	me->passed = bl.logged;
 	if (goes_round(&me->passes, regs))
 		hold(regs, me->passes.memory);
 }
@@ -165,17 +165,17 @@ void gh_came_round(struct pt_regs *regs)
  * If anything has happened since they last looked, those who wait in a circle
  * may find something new. True: they can run now.
  */
-bool gh_look_again(void)
+bool bl_look_again(void)
 {
 	struct task_struct *g, *p;
 
-	if (!gh.anybody_waits || (!gh.moved && gh.looked == gh.logged))
+	if (!bl.anybody_waits || (!bl.moved && bl.looked == bl.logged))
 		return false;
-	gh.looked = gh.logged;
-	gh.moved = false;
-	gh.anybody_waits = false;
+	bl.looked = bl.logged;
+	bl.moved = false;
+	bl.anybody_waits = false;
 	for_each_process_thread(g, p)
-		p->gh.waits = false;
+		p->bl.waits = false;
 	set_tsk_need_resched(current);
 	return true;
 }

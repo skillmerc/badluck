@@ -30,7 +30,7 @@
 
 static void set_trap(unsigned long ip)
 {
-	struct gh_trap *trap = &gh.traps[gh.ntraps];
+	struct bl_trap *trap = &bl.traps[bl.ntraps];
 	unsigned int level;
 	pte_t *pte = lookup_address_in_pgd(pgd_offset(current->mm, ip), ip, &level);
 
@@ -42,49 +42,49 @@ static void set_trap(unsigned long ip)
 	if (trap->was == INT3_INSN_OPCODE)
 		return;
 	*trap->code = INT3_INSN_OPCODE;
-	gh.ntraps++;
+	bl.ntraps++;
 }
 
-static bool is_for_me(const struct gh_pause *pause)
+static bool is_for_me(const struct bl_pause *pause)
 {
 	return pause->pid == current->pid && pause->execs == current->self_exec_id;
 }
 
 /* The very last step before user space. */
-void gh_arm(void)
+void bl_arm(void)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 	int i;
 
 	if (me->steps && me->wait_at) {
 		set_trap(me->wait_at);
-	} else if (me->steps || gh.followed == current) {
+	} else if (me->steps || bl.followed == current) {
 		current_pt_regs()->flags |= X86_EFLAGS_TF;
-		gh.stepping = true;
+		bl.stepping = true;
 	}
 	if (!me->steps) {
-		for (i = 0; i < gh.npauses; i++)
-			if (gh.pauses[i].togo && is_for_me(&gh.pauses[i]))
-				set_trap(gh.pauses[i].ip);
+		for (i = 0; i < bl.npauses; i++)
+			if (bl.pauses[i].togo && is_for_me(&bl.pauses[i]))
+				set_trap(bl.pauses[i].ip);
 		if (me->circle && me->circle_execs == current->self_exec_id)
 			set_trap(me->circle);
 	}
-	if (gh.ntraps)
+	if (bl.ntraps)
 		sync_core();
-	gh_mask(GH_ONLY_OURS);
+	bl_mask(BL_ONLY_OURS);
 }
 
 /* The very first step in the kernel. */
-void gh_disarm(void)
+void bl_disarm(void)
 {
-	gh_mask(GH_NONE);
-	gh.stepped = gh.stepping;
-	if (gh.stepping) {
+	bl_mask(BL_NONE);
+	bl.stepped = bl.stepping;
+	if (bl.stepping) {
 		current_pt_regs()->flags &= ~X86_EFLAGS_TF;
-		gh.stepping = false;
+		bl.stepping = false;
 	}
-	while (gh.ntraps) {
-		struct gh_trap *trap = &gh.traps[--gh.ntraps];
+	while (bl.ntraps) {
+		struct bl_trap *trap = &bl.traps[--bl.ntraps];
 
 		*trap->code = trap->was;
 	}
@@ -121,22 +121,22 @@ static unsigned long after_string(struct pt_regs *regs)
  * it does not count if it was there with the same registers since the last
  * event.
  */
-bool gh_arrives(struct gh_arrivals *last, const struct pt_regs *regs)
+bool bl_arrives(struct bl_arrivals *last, const struct pt_regs *regs)
 {
-	u64 state = gh_mix(gh_registers(regs), gh.logged);
+	u64 state = bl_mix(bl_registers(regs), bl.logged);
 	int i;
 
-	for (i = 0; i < GH_STATES; i++)
+	for (i = 0; i < BL_STATES; i++)
 		if (last->states[i] == state)
 			return false;
-	last->states[last->next++ % GH_STATES] = state;
+	last->states[last->next++ % BL_STATES] = state;
 	return true;
 }
 
 /* Let the running task do the one instruction that it is at, and come back. */
-void gh_step(struct pt_regs *regs)
+void bl_step(struct pt_regs *regs)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 
 	if (me->steps)
 		return;
@@ -146,13 +146,13 @@ void gh_step(struct pt_regs *regs)
 
 static void step_done(void)
 {
-	current->gh.steps = false;
-	current->gh.wait_at = 0;
-	gh_close_again();
+	current->bl.steps = false;
+	current->bl.wait_at = 0;
+	bl_close_again();
 }
 
 /* An address as the host can look it up: a file and an offset in it. */
-bool gh_find_spot(struct gh_spot *spot, unsigned long ip)
+bool bl_find_spot(struct bl_spot *spot, unsigned long ip)
 {
 	struct vm_area_struct *vma = vma_lookup(current->mm, ip);
 	char *path;
@@ -161,7 +161,7 @@ bool gh_find_spot(struct gh_spot *spot, unsigned long ip)
 	strscpy(spot->file, "?", sizeof(spot->file));
 	if (!vma || !vma->vm_file)
 		return false;
-	path = d_path(&vma->vm_file->f_path, gh.out, sizeof(gh.out));
+	path = d_path(&vma->vm_file->f_path, bl.out, sizeof(bl.out));
 	if (IS_ERR(path))
 		return false;
 	strscpy(spot->file, path, sizeof(spot->file));
@@ -173,82 +173,82 @@ bool gh_find_spot(struct gh_spot *spot, unsigned long ip)
  * The call stack of the running task. It is followed by frame pointers, so it
  * is as good as the program was built.
  */
-void gh_note_stack(struct gh_stack *stack, const struct pt_regs *regs)
+void bl_note_stack(struct bl_stack *stack, const struct pt_regs *regs)
 {
 	unsigned long bp = regs->bp, next[2];
 
-	gh_find_spot(&stack->frames[0], regs->ip);
+	bl_find_spot(&stack->frames[0], regs->ip);
 	stack->depth = 1;
-	while (stack->depth < GH_FRAMES &&
+	while (stack->depth < BL_FRAMES &&
 	       !copy_from_user_nofault(next, (void __user *)bp, sizeof(next)) && next[0] > bp) {
-		stack->depth += gh_find_spot(&stack->frames[stack->depth], next[1]);
+		stack->depth += bl_find_spot(&stack->frames[stack->depth], next[1]);
 		bp = next[0];
 	}
 }
 
-void gh_print_stack(const struct gh_stack *stack)
+void bl_print_stack(const struct bl_stack *stack)
 {
 	int i;
 
 	for (i = 0; i < stack->depth; i++)
-		gh_print("@gh frame %llx %s\n", stack->frames[i].offset, stack->frames[i].file);
+		bl_print("@bl frame %llx %s\n", stack->frames[i].offset, stack->frames[i].file);
 }
 
 /* Is @p held at the moment? */
-bool gh_is_paused(const struct task_struct *p)
+bool bl_is_paused(const struct task_struct *p)
 {
 	int i;
 
-	if (p->gh.waits)
+	if (p->bl.waits)
 		return true;
-	for (i = 0; i < gh.npauses; i++)
-		if (gh.pauses[i].pid == p->pid && gh.pauses[i].over > gh.now)
+	for (i = 0; i < bl.npauses; i++)
+		if (bl.pauses[i].pid == p->pid && bl.pauses[i].over > bl.now)
 			return true;
 	return false;
 }
 
 /* When does the next pause end? 0: none is on. */
-u64 gh_next_pause_end(void)
+u64 bl_next_pause_end(void)
 {
 	u64 next = 0;
 	int i;
 
-	for (i = 0; i < gh.npauses; i++)
-		if (gh.pauses[i].over > gh.now && (!next || gh.pauses[i].over < next))
-			next = gh.pauses[i].over;
+	for (i = 0; i < bl.npauses; i++)
+		if (bl.pauses[i].over > bl.now && (!next || bl.pauses[i].over < next))
+			next = bl.pauses[i].over;
 	return next;
 }
 
 /* The running task has arrived. It leaves the processor on its way out. */
-static void begin_pause(struct gh_pause *pause, struct pt_regs *regs)
+static void begin_pause(struct bl_pause *pause, struct pt_regs *regs)
 {
-	pause->event = gh.logged;
-	pause->time = gh.now - gh.began;
-	pause->over = gh.now + pause->length;
+	pause->event = bl.logged;
+	pause->time = bl.now - bl.began;
+	pause->over = bl.now + pause->length;
 	strscpy(pause->comm, current->comm, sizeof(pause->comm));
-	gh_note_stack(&pause->stack, regs);
-	gh_note(GH_PAUSE, pause->ip, pause->length, 0);
-	gh.pause_end = gh_next_pause_end();
+	bl_note_stack(&pause->stack, regs);
+	bl_note(BL_PAUSE, pause->ip, pause->length, 0);
+	bl.pause_end = bl_next_pause_end();
 	set_tsk_need_resched(current);
 }
 
 /* The processor stopped after a single instruction. True: as we had asked. */
-bool gh_stepped(struct pt_regs *regs)
+bool bl_stepped(struct pt_regs *regs)
 {
-	if (!gh.stepped)
+	if (!bl.stepped)
 		return false;
-	if (current->gh.steps)
+	if (current->bl.steps)
 		step_done();
-	if (gh.followed == current)
-		gh_follow(regs);
-	current->gh.quiet = true;
+	if (bl.followed == current)
+		bl_follow(regs);
+	current->bl.quiet = true;
 	return true;
 }
 
 /* INT3 in user space. True: it was one of ours, and is gone again by now. */
-bool gh_trapped(struct pt_regs *regs)
+bool bl_trapped(struct pt_regs *regs)
 {
-	struct gh_task *me = &current->gh;
+	struct bl_task *me = &current->bl;
 	unsigned long ip = regs->ip - 1;
 	bool ours = false, again = false;
 	int i;
@@ -259,17 +259,17 @@ bool gh_trapped(struct pt_regs *regs)
 	}
 	regs->ip = ip;
 	if (me->circle == ip) {
-		gh_came_round(regs);
+		bl_came_round(regs);
 		ours = true;
 		again = true;
 	}
-	for (i = 0; i < gh.npauses; i++) {
-		struct gh_pause *pause = &gh.pauses[i];
+	for (i = 0; i < bl.npauses; i++) {
+		struct bl_pause *pause = &bl.pauses[i];
 
 		if (!pause->togo || !is_for_me(pause) || pause->ip != ip)
 			continue;
 		ours = true;
-		pause->togo -= gh_arrives(&pause->last, regs);
+		pause->togo -= bl_arrives(&pause->last, regs);
 		if (pause->togo)
 			again = true;
 		else
@@ -281,20 +281,20 @@ bool gh_trapped(struct pt_regs *regs)
 	}
 	me->quiet = true;
 	if (again)
-		gh_step(regs);
+		bl_step(regs);
 	return true;
 }
 
-void gh_print_pauses(void)
+void bl_print_pauses(void)
 {
 	int i;
 
-	for (i = 0; i < gh.npauses; i++) {
-		struct gh_pause *pause = &gh.pauses[i];
+	for (i = 0; i < bl.npauses; i++) {
+		struct bl_pause *pause = &bl.pauses[i];
 
-		gh_print("@gh pause %d togo=%u event=%llu time=%llu comm=%s\n",
+		bl_print("@bl pause %d togo=%u event=%llu time=%llu comm=%s\n",
 			 i, pause->togo, pause->event, pause->time, pause->comm);
-		gh_print_stack(&pause->stack);
+		bl_print_stack(&pause->stack);
 	}
-	gh_print("@gh pauses end\n");
+	bl_print("@bl pauses end\n");
 }

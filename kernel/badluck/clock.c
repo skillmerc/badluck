@@ -17,21 +17,21 @@
 #include <asm/irq_regs.h>
 #include "internal.h"
 
-noinstr u64 gh_tsc(void)
+noinstr u64 bl_tsc(void)
 {
-	gh.now += GH_LOOK;
-	return gh.now;
+	bl.now += BL_LOOK;
+	return bl.now;
 }
 
 /* The same without what differs from boot to boot, for eyes outside Linux. */
-u64 gh_ticks(void)
+u64 bl_ticks(void)
 {
-	return gh_tsc() - gh.base;
+	return bl_tsc() - bl.base;
 }
 
-void gh_timer_at(u64 tsc)
+void bl_timer_at(u64 tsc)
 {
-	gh.timer = tsc;
+	bl.timer = tsc;
 }
 
 /*
@@ -39,29 +39,29 @@ void gh_timer_at(u64 tsc)
  * the machine stands still until it is done. Only the news of it travels in
  * the machine's own time, and takes as long as the seed says.
  */
-void gh_disk_submitted(struct virtqueue *vq)
+void bl_disk_submitted(struct virtqueue *vq)
 {
 	int i, free = -1;
 
-	while (!gh_vq_drained(vq))
+	while (!bl_vq_drained(vq))
 		cpu_relax();
-	for (i = 0; i < GH_QUEUES; i++) {
-		if (gh.disk[i].vq == vq)
+	for (i = 0; i < BL_QUEUES; i++) {
+		if (bl.disk[i].vq == vq)
 			return;
-		if (!gh.disk[i].vq && free < 0)
+		if (!bl.disk[i].vq && free < 0)
 			free = i;
 	}
 	BUG_ON(free < 0);
-	gh.disk[free].vq = vq;
-	gh.disk[free].due = gh.now + GH_TRIP * (20 + gh_roll() % 200);
+	bl.disk[free].vq = vq;
+	bl.disk[free].due = bl.now + BL_TRIP * (20 + bl_roll() % 200);
 }
 
 static int first_disk(void)
 {
 	int i, first = -1;
 
-	for (i = 0; i < GH_QUEUES; i++)
-		if (gh.disk[i].vq && (first < 0 || gh.disk[i].due < gh.disk[first].due))
+	for (i = 0; i < BL_QUEUES; i++)
+		if (bl.disk[i].vq && (first < 0 || bl.disk[i].due < bl.disk[first].due))
 			first = i;
 	return first;
 }
@@ -74,28 +74,28 @@ static void interrupt(struct pt_regs *regs, struct virtqueue *vq)
 	if (vq)
 		vring_interrupt(0, vq);
 	else
-		gh_timer_interrupt();
+		bl_timer_interrupt();
 	irq_exit_rcu();
 	set_irq_regs(old);
 }
 
 /* Hand Linux everything that is due. Interrupts are off. */
-void gh_deliver(struct pt_regs *regs)
+void bl_deliver(struct pt_regs *regs)
 {
-	if (gh.pause_end && gh.pause_end <= gh.now) {
-		gh.pause_end = gh_next_pause_end();
+	if (bl.pause_end && bl.pause_end <= bl.now) {
+		bl.pause_end = bl_next_pause_end();
 		set_tsk_need_resched(current);
 	}
 	for (;;) {
 		int d = first_disk();
 
-		if (d >= 0 && gh.disk[d].due <= gh.now) {
-			struct virtqueue *vq = gh.disk[d].vq;
+		if (d >= 0 && bl.disk[d].due <= bl.now) {
+			struct virtqueue *vq = bl.disk[d].vq;
 
-			gh.disk[d].vq = NULL;
+			bl.disk[d].vq = NULL;
 			interrupt(regs, vq);
-		} else if (gh.timer && gh.timer <= gh.now) {
-			gh.timer = 0;
+		} else if (bl.timer && bl.timer <= bl.now) {
+			bl.timer = 0;
 			interrupt(regs, NULL);
 		} else {
 			return;
@@ -104,23 +104,23 @@ void gh_deliver(struct pt_regs *regs)
 }
 
 /* Nobody can run: go to the next moment at which somebody might. */
-void gh_idle(void)
+void bl_idle(void)
 {
 	static struct pt_regs in_kernel = { .cs = __KERNEL_CS };
-	u64 next = gh.until + 1;
+	u64 next = bl.until + 1;
 	int d = first_disk();
 
-	if (gh_look_again())
+	if (bl_look_again())
 		return;
-	if (gh.timer)
-		next = min(next, gh.timer);
+	if (bl.timer)
+		next = min(next, bl.timer);
 	if (d >= 0)
-		next = min(next, gh.disk[d].due);
-	if (gh.pause_end)
-		next = min(next, gh.pause_end);
-	gh.now = max(gh.now, next);
-	if (gh.now > gh.until)
-		gh_end("out of time", -1, NULL, 0);
-	gh_note(GH_IDLE, 0, next - gh.base, 0);
-	gh_deliver(&in_kernel);
+		next = min(next, bl.disk[d].due);
+	if (bl.pause_end)
+		next = min(next, bl.pause_end);
+	bl.now = max(bl.now, next);
+	if (bl.now > bl.until)
+		bl_end("out of time", -1, NULL, 0);
+	bl_note(BL_IDLE, 0, next - bl.base, 0);
+	bl_deliver(&in_kernel);
 }

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from groundhog.decide import Decision
-from groundhog.explain import Symbols, story, verdict
-from groundhog.future import Future, Pause
-from groundhog.wire import Event, Held, Moment, Spot
+from badluck.decide import Decision
+from badluck.explain import Symbols, story, verdict
+from badluck.future import Future, Pause
+from badluck.wire import Event, Held, Moment, Spot
 
 SOURCE = """
 #include <unistd.h>
@@ -42,15 +42,15 @@ def offset_of(binary: Path, function: str) -> int:
 
 def test_a_place_in_a_program_gets_its_name(case: Path) -> None:
     offset = offset_of(case / "shop", "buy")
-    assert Symbols(case).lines(Spot("/groundhog/shop", offset)) == ["buy  shop.c:4"]
+    assert Symbols(case).lines(Spot("/case/shop", offset)) == ["buy  shop.c:4"]
 
 
 def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
     (tmp_path / "text").write_text("no program")
     symbols = Symbols(tmp_path)
     assert symbols.lines(Spot("/bin/busybox", 0x40)) == ["/bin/busybox+0x40"]
-    assert symbols.lines(Spot("/groundhog/text", 0x40)) == ["/groundhog/text+0x40"]
-    assert symbols.lines(Spot("/groundhog/gone", 0x40)) == ["/groundhog/gone+0x40"]
+    assert symbols.lines(Spot("/case/text", 0x40)) == ["/case/text+0x40"]
+    assert symbols.lines(Spot("/case/gone", 0x40)) == ["/case/gone+0x40"]
 
 
 def test_a_story(tmp_path: Path) -> None:

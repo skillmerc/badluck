@@ -14,7 +14,7 @@ from .decide import OTHERS, Decision
 from .future import Future
 from .wire import End, Event, Held, Spot, Wire
 
-_HOME = "/groundhog/"  # where a case's files are in the machine
+_HOME = "/case/"  # where a case's files are in the machine
 
 
 def _address_of(binary: Path, offset: int) -> int | None:

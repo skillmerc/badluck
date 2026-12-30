@@ -1,13 +1,13 @@
-# What a groundhog guest needs, on top of allnoconfig. One processor, no
+# What a badluck guest needs, on top of allnoconfig. One processor, no
 # modules, no paravirtual clock, nothing that sleeps on real time.
 CONFIG_64BIT=y
 CONFIG_EXPERT=y
-CONFIG_LOCALVERSION="-groundhog"
-CONFIG_DEFAULT_HOSTNAME="groundhog"
+CONFIG_LOCALVERSION="-badluck"
+CONFIG_DEFAULT_HOSTNAME="badluck"
 CONFIG_KERNEL_LZ4=y
 
 CONFIG_VIRT_DRIVERS=y
-CONFIG_GROUNDHOG=y
+CONFIG_BADLUCK=y
 
 # time and scheduling
 CONFIG_HZ_100=y

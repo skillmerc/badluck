@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0
-config GROUNDHOG
-	bool "groundhog: a machine that can live the same moment again"
+config BADLUCK
+	bool "badluck: a machine that can live the same moment again"
 	depends on X86_64 && !SMP && !PREEMPTION && !HYPERVISOR_GUEST && !SWAP
 	help
-	  After it is sealed through /dev/groundhog, this machine's future
+	  After it is sealed through /dev/badluck, this machine's future
 	  depends only on the line it is given on its first serial port.

@@ -1,8 +1,8 @@
 import asyncio
 from collections.abc import Callable
 
-from groundhog.future import Future, Pause
-from groundhog.shrink import shrink
+from badluck.future import Future, Pause
+from badluck.shrink import shrink
 
 LONG = Future(5, 5, tuple(Pause(100 + n, 2, 0x1000 * n, n + 1, 9000) for n in range(6)))
 

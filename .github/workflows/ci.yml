@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/groundhog
+      - uses: ./.github/actions/badluck
       - run: ruff check && ruff format --check
       - run: mypy
       - run: pytest
@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/groundhog
+      - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: pytest tests/e2e -v --durations 0 -k "not images"
 
@@ -41,6 +41,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/groundhog
+      - uses: ./.github/actions/badluck
         with: { virtax: true }
       - run: pytest tests/e2e -v --durations 0 -k images -rP

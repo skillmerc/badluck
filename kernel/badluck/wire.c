@@ -13,7 +13,7 @@
 #define PORT	0x3f8
 #define FIFO	16
 
-void gh_write(const char *text, size_t len)
+void bl_write(const char *text, size_t len)
 {
 	size_t i;
 
@@ -25,18 +25,18 @@ void gh_write(const char *text, size_t len)
 	}
 }
 
-void gh_print(const char *fmt, ...)
+void bl_print(const char *fmt, ...)
 {
 	va_list args;
 
 	va_start(args, fmt);
-	vscnprintf(gh.out, sizeof(gh.out), fmt, args);
+	vscnprintf(bl.out, sizeof(bl.out), fmt, args);
 	va_end(args);
-	gh_write(gh.out, strlen(gh.out));
+	bl_write(bl.out, strlen(bl.out));
 }
 
 /* Wait for a line. Each clone of the machine wakes up in this loop. */
-char *gh_read_line(void)
+char *bl_read_line(void)
 {
 	size_t n = 0;
 
@@ -50,9 +50,9 @@ char *gh_read_line(void)
 			continue;
 		if (c == '\n')
 			break;
-		if (n < sizeof(gh.line) - 1)
-			gh.line[n++] = c;
+		if (n < sizeof(bl.line) - 1)
+			bl.line[n++] = c;
 	}
-	gh.line[n] = 0;
-	return gh.line;
+	bl.line[n] = 0;
+	return bl.line;
 }

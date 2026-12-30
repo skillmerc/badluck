@@ -1,6 +1,6 @@
 import pytest
 
-from groundhog.future import Future, Pause
+from badluck.future import Future, Pause
 
 LINE = "seed=723 rand=9 pauses=107.3:4b1b5c*4+6536,106.12:55cddb*1+722"
 

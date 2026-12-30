@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * The first program in a groundhog machine, and the command "point".
+ * The first program in a badluck machine, and the command "point".
  *
  * It lives in the kernel image, together with a busybox. It unpacks a root file
- * system, any distribution's, and runs the test in it, /groundhog/run. Somewhere
+ * system, any distribution's, and runs the test in it, /case/run. Somewhere
  * in the middle that calls "point", and the host takes a point of the machine:
  * what came before happened once, what comes after happens in every clone of it.
  * What the test printed and how it ended goes to the host.
@@ -23,20 +23,20 @@
 
 #include "uapi.h"
 
-#define DEVICE	"/dev/groundhog"
-#define OURS	"/run/groundhog"
+#define DEVICE	"/dev/badluck"
+#define OURS	"/run/badluck"
 #define OUTPUT	OURS "/output"
-#define HOME	"/groundhog"
+#define HOME	"/case"
 #define TEST	HOME "/run"
 #define TAIL	8192
 
 /* Give the result to the host. It never returns: the machine is done. */
 static void end(int device, int status, const char *text, size_t len)
 {
-	struct gh_done done = { .status = status, .len = len, .text = (uintptr_t)text };
+	struct bl_done done = { .status = status, .len = len, .text = (uintptr_t)text };
 
-	ioctl(device, GH_DONE, &done);
-	fprintf(stderr, "@gh broken: %.*s\n", (int)len, text);
+	ioctl(device, BL_DONE, &done);
+	fprintf(stderr, "@bl broken: %.*s\n", (int)len, text);
 	for (;;)
 		pause();
 }
@@ -125,7 +125,7 @@ static int point(void)
 	int device = open(DEVICE, O_RDWR | O_CLOEXEC);
 
 	sync();
-	if (device < 0 || ioctl(device, GH_POINT)) {
+	if (device < 0 || ioctl(device, BL_POINT)) {
 		perror("point");
 		return 1;
 	}
@@ -175,7 +175,7 @@ int main(int argc, char **argv)
 
 	attach("devtmpfs", "dev", "/dev", NULL);
 	device = open(DEVICE, O_RDWR | O_CLOEXEC);
-	if (device < 0 || ioctl(device, GH_BEGIN))
+	if (device < 0 || ioctl(device, BL_BEGIN))
 		die(DEVICE);
 	attach("sysfs", "sys", "/sys", NULL);
 	skip_flushes();

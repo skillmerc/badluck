@@ -9,10 +9,10 @@ from time import perf_counter
 
 import virtax
 
-from groundhog.case import Case
-from groundhog.future import Future
-from groundhog.lab import Lab
-from groundhog.pool import at_a_time
+from badluck.case import Case
+from badluck.future import Future
+from badluck.lab import Lab
+from badluck.pool import at_a_time
 
 
 def row(what: str, seconds: list[float]) -> None:

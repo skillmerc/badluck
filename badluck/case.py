@@ -16,7 +16,7 @@ DEFAULT_IMAGE = "mirror.gcr.io/library/busybox:1.37"
 
 @dataclass(frozen=True, slots=True)
 class Case:
-    """`directory` is copied to /groundhog in a machine that is made from `image`."""
+    """`directory` is copied to /case in a machine that is made from `image`."""
 
     directory: Path
     image: str = DEFAULT_IMAGE
@@ -24,10 +24,10 @@ class Case:
 
     @classmethod
     def load(cls, directory: Path) -> Case:
-        """Read a case from a directory. An optional groundhog.toml says `image` and `memory` (in MiB)."""
+        """Read a case from a directory. An optional badluck.toml says `image` and `memory` (in MiB)."""
         if not os.access(directory / "run", os.X_OK):
             raise ValueError(f"{directory} is no case: it has no program 'run'")
-        settings = directory / "groundhog.toml"
+        settings = directory / "badluck.toml"
         said = tomllib.loads(settings.read_text()) if settings.exists() else {}
         unknown = said.keys() - {"image", "memory"}
         if unknown:

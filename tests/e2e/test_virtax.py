@@ -1,4 +1,4 @@
-"""On a real virtax: needs VIRTAX_API, VIRTAX_API_KEY and GROUNDHOG_KERNEL, the path of the boot disk."""
+"""On a real virtax: needs VIRTAX_API, VIRTAX_API_KEY and BADLUCK_KERNEL, the path of the boot disk."""
 
 import asyncio
 import os
@@ -15,21 +15,21 @@ from typing import TypeVar
 import pytest
 import virtax
 
-from groundhog.case import Case
-from groundhog.cli import main
-from groundhog.future import Future
-from groundhog.lab import Lab
-from groundhog.pool import at_a_time
-from groundhog.wire import End, Silent, Wire
+from badluck.case import Case
+from badluck.cli import main
+from badluck.future import Future
+from badluck.lab import Lab
+from badluck.pool import at_a_time
+from badluck.wire import End, Silent, Wire
 
 T = TypeVar("T")
 
 HERE = Path(__file__).parent
 CASES = HERE / "cases"
-KERNEL = Path(os.environ.get("GROUNDHOG_KERNEL", "missing"))
+KERNEL = Path(os.environ.get("BADLUCK_KERNEL", "missing"))
 COUNTER = HERE.parent.parent / "examples" / "counter"
 
-pytestmark = pytest.mark.skipif(not KERNEL.exists(), reason="needs virtax and groundhog's kernel")
+pytestmark = pytest.mark.skipif(not KERNEL.exists(), reason="needs virtax and badluck's kernel")
 
 
 @asynccontextmanager
@@ -57,7 +57,7 @@ async def live(lab: Lab, point: virtax.Point, future: Future) -> End:
 
 async def left_over() -> Counter[str]:
     async with virtax.AsyncClient() as client:
-        tag = ["groundhog"]
+        tag = ["badluck"]
         machines, points, disks = await asyncio.gather(
             client.machine.list(tags=tag), client.point.list(tags=tag), client.disk.list(tags=tag)
         )
@@ -151,7 +151,7 @@ def test_a_case_that_never_calls_point() -> None:
 
 async def kill_a_clone() -> None:
     async with virtax.AsyncClient() as client:
-        machines = await client.machine.list(tags=["groundhog"])
+        machines = await client.machine.list(tags=["badluck"])
         clone = next(machine for machine in machines if "clone" in (machine.name or ""))
         await client.machine.stop(clone, force=True, wait=True)
 
@@ -182,7 +182,7 @@ def test_hunt_finds_shrinks_replays_and_explains(capsys: pytest.CaptureFixture[s
 
 
 def test_nothing_is_left_even_after_a_kill() -> None:
-    command = [sys.executable, "-m", "groundhog", "hunt", str(CASES / "senses"), "--kernel", str(KERNEL)]
+    command = [sys.executable, "-m", "badluck", "hunt", str(CASES / "senses"), "--kernel", str(KERNEL)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as hunt:
         assert hunt.stdout
         while "futures in" not in hunt.stdout.readline():

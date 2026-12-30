@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from groundhog.decide import first_hopeless
+from badluck.decide import first_hopeless
 
 
 @pytest.mark.parametrize("last", [1, 2, 3, 985])

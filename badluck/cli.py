@@ -1,4 +1,4 @@
-"""The command `groundhog`."""
+"""The command `badluck`."""
 
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ async def _clean(_: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="groundhog", description="Find the future in which your program fails, and live it again."
+        prog="badluck", description="Find the future in which your program fails, and live it again."
     )
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
 
@@ -151,8 +151,8 @@ def _parser() -> argparse.ArgumentParser:
         one.add_argument(
             "--kernel",
             type=Path,
-            default=os.environ.get("GROUNDHOG_KERNEL"),
-            help="the boot disk with groundhog's kernel (default: $GROUNDHOG_KERNEL, or else the released one)",
+            default=os.environ.get("BADLUCK_KERNEL"),
+            help="the boot disk with badluck's kernel (default: $BADLUCK_KERNEL, or else the released one)",
         )
         one.add_argument("--workers", type=int, default=(os.cpu_count() or 1) + 1, help="clones that live at a time")
         one.add_argument("--times", type=int, default=times, help="how often a future is lived again")
@@ -175,7 +175,7 @@ def _parser() -> argparse.ArgumentParser:
     on_a_case(one, 1)
     one.add_argument("future", type=Future.parse, help="the line that 'hunt' printed")
 
-    command("clean", _clean, "Remove what killed runs of groundhog left on the cluster.")
+    command("clean", _clean, "Remove what killed runs of badluck left on the cluster.")
     return parser
 
 
@@ -184,7 +184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return int(asyncio.run(args.run(args)))
     except (RuntimeError, ValueError, virtax.VirtaxError) as error:
-        print(f"groundhog: {error}", file=sys.stderr)
+        print(f"badluck: {error}", file=sys.stderr)
         return 3
     except KeyboardInterrupt:
         return 130

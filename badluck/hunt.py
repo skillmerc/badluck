@@ -2,7 +2,7 @@
 
 Trying random orders at every instruction would take for ever. Two things make it short. Programs affect each other
 only in system calls and in shared memory, so a first few runs learn the addresses where that happens (the kernel side
-is kernel/groundhog/places.c). And most bugs of this kind need one or two unlucky pauses, not a wild order. So a future
+is kernel/badluck/places.c). And most bugs of this kind need one or two unlucky pauses, not a wild order. So a future
 is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses.
 
 Everything follows from the number of the future: future 723 of a case is the same on every machine.

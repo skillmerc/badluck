@@ -1,6 +1,6 @@
 """What host and machine say to each other, line by line, over the machine's serial port.
 
-The kernel side is kernel/groundhog/wire.c and core.c. A machine that stands still answers one line at a time, and
+The kernel side is kernel/badluck/wire.c and core.c. A machine that stands still answers one line at a time, and
 each answer has a last line that can be recognised, so nothing here needs to guess when an answer is complete.
 """
 
@@ -19,7 +19,7 @@ from .future import Future
 
 _AT_A_TIME = 200  # events, in one answer
 _END = re.compile(
-    r'@gh end why="(?P<why>[^"]*)" status=(?P<status>-?\d+) exits=(?P<exits>\d+) events=(?P<events>\d+) '
+    r'@bl end why="(?P<why>[^"]*)" status=(?P<status>-?\d+) exits=(?P<exits>\d+) events=(?P<events>\d+) '
     r"time=(?P<time>\d+) trace=(?P<trace>[0-9a-f]{16}) memory=(?P<memory>[0-9a-f]{16})"
 )
 
@@ -126,22 +126,22 @@ class Wire:
 
     async def until_point(self) -> None:
         """Wait until a machine that boots stands at its point."""
-        lines = await self._until("@gh (point|end|broken)")
-        if lines[-1].startswith("@gh end"):
+        lines = await self._until("@bl (point|end|broken)")
+        if lines[-1].startswith("@bl end"):
             raise Silent(f"the case ended before it called point, {self._end(lines)}")
-        if not lines[-1].startswith("@gh point"):
+        if not lines[-1].startswith("@bl point"):
             raise Silent("the machine did not get to its point:\n" + "\n".join(lines[-20:]))
 
     async def run(self, future: Future, *, learn: bool = False, memory: bool = False) -> End:
         """Let the machine live this future to its end."""
-        return self._end(await self._ask(f"run {future}" + " learn=1" * learn + " mem=1" * memory, "@gh end "))
+        return self._end(await self._ask(f"run {future}" + " learn=1" * learn + " mem=1" * memory, "@bl end "))
 
     async def run_to(self, future: Future, exits: int) -> Moment:
         """Live a future up to the moment where the kernel is left for the `exits`-th time, and stand still there.
 
         The machine can then be told to `run` once more, and goes on from there into that other future."""
-        lines = await self._ask(f"run {future} stop={exits}", "@gh stopped end")
-        first = next(number for number, line in enumerate(lines) if line.startswith("@gh stopped "))
+        lines = await self._ask(f"run {future} stop={exits}", "@bl stopped end")
+        first = next(number for number, line in enumerate(lines) if line.startswith("@bl stopped "))
         event, nanos, pid, call, program = (word.partition("=")[2] for word in lines[first].split(" ", 6)[2:])
         return Moment(int(event), int(nanos), int(pid), int(call), program, _stack(lines[first + 1 : -1]))
 
@@ -168,8 +168,8 @@ class Wire:
 
     async def held(self) -> list[Held]:
         """After a run: what became of each pause of its future."""
-        lines = await self._ask("pauses", "@gh pauses end")
-        begins = [number for number, line in enumerate(lines) if line.startswith("@gh pause ")]
+        lines = await self._ask("pauses", "@bl pauses end")
+        begins = [number for number, line in enumerate(lines) if line.startswith("@bl pause ")]
         found = []
         for begin, end in pairwise([*begins, len(lines) - 1]):
             event, nanos, program = (word.partition("=")[2] for word in lines[begin].split(" ", 6)[4:])
@@ -181,20 +181,20 @@ class Wire:
         end = _END.fullmatch(lines[-1])
         if not end:
             raise ValueError(f"not an end: {lines[-1]!r}")
-        begins = max((number for number, line in enumerate(lines) if line.startswith("@gh text ")), default=-1)
+        begins = max((number for number, line in enumerate(lines) if line.startswith("@bl text ")), default=-1)
         text = "\n".join(lines[begins + 1 : -1]).strip()
         numbers = (int(end["exits"]), int(end["events"]), int(end["time"]))
         return End(end["why"], int(end["status"]), *numbers, end["trace"], end["memory"], text)
 
     async def _list(self, question: str, kind: str, words: int) -> list[list[str]]:
-        lines = await self._ask(question, f"@gh {question.partition(' ')[0]} end")
+        lines = await self._ask(question, f"@bl {question.partition(' ')[0]} end")
         return [
-            line.split(" ", words + 1)[2:] for line in lines if line.startswith(f"@gh {kind} ") and line != lines[-1]
+            line.split(" ", words + 1)[2:] for line in lines if line.startswith(f"@bl {kind} ") and line != lines[-1]
         ]
 
     async def _ask(self, question: str, last: str) -> list[str]:
         await self._console.send(virtax.Chunk(bytes=question.encode() + b"\n"))
-        return await self._until("(" + re.escape(last) + "|" + re.escape("@gh what?") + ")")
+        return await self._until("(" + re.escape(last) + "|" + re.escape("@bl what?") + ")")
 
     async def _until(self, pattern: str) -> list[str]:
         lines: list[str] = []
@@ -207,7 +207,7 @@ class Wire:
             raise Silent(f"nothing like {pattern!r} from the machine. Its last lines:\n{last}") from error
         except StopAsyncIteration as error:
             raise Gone("the machine went away") from error
-        if lines[-1] == "@gh what?":
+        if lines[-1] == "@bl what?":
             raise ValueError("the machine did not understand the question")
         return lines
 
@@ -219,6 +219,6 @@ class Wire:
 
 
 def _stack(lines: Sequence[str]) -> tuple[Spot, ...]:
-    """What `@gh frame <offset> <file>` lines say."""
+    """What `@bl frame <offset> <file>` lines say."""
     frames = (line.split(" ", 3)[2:] for line in lines)
     return tuple(Spot(file, int(offset, 16)) for offset, file in frames)

@@ -55,20 +55,20 @@ static const struct answer answers[] = {
 	/* LAHF LZCNT; SYSCALL NX RDTSCP LM */
 	{ .leaf = 0x80000001, .needed = true, .c = BIT(0) | BIT(5),
 	  .d = BIT(11) | BIT(20) | BIT(27) | BIT(29) },
-	{ .leaf = 0x80000002, .a = TEXT('g', 'r', 'o', 'u'), .b = TEXT('n', 'd', 'h', 'o'),
-	  .c = TEXT('g', ' ', 'x', '8'), .d = TEXT('6', '-', '6', '4') },
-	{ .leaf = 0x80000003, .a = TEXT('-', 'v', '3', 0) },
+	{ .leaf = 0x80000002, .a = TEXT('b', 'a', 'd', 'l'), .b = TEXT('u', 'c', 'k', ' '),
+	  .c = TEXT('x', '8', '6', '-'), .d = TEXT('6', '4', '-', 'v') },
+	{ .leaf = 0x80000003, .a = '3' },
 	{ .leaf = 0x80000008, .a = 48 << 8 | 48 },
 };
 
 /* The same as /proc/cpuinfo tells it. */
-void gh_show_cpuinfo(struct seq_file *m)
+void bl_show_cpuinfo(struct seq_file *m)
 {
 	seq_puts(m, "processor\t: 0\n"
 		 "vendor_id\t: GenuineIntel\n"
 		 "cpu family\t: 6\n"
 		 "model\t\t: 60\n"
-		 "model name\t: groundhog x86-64-v3\n"
+		 "model name\t: badluck x86-64-v3\n"
 		 "stepping\t: 3\n"
 		 "cpu MHz\t\t: 1000.000\n"
 		 "cache size\t: 8192 KB\n"
@@ -87,7 +87,7 @@ void gh_show_cpuinfo(struct seq_file *m)
 }
 
 /* The same as the kernel tells every program it starts, in AT_HWCAP. */
-u32 gh_hwcap(void)
+u32 bl_hwcap(void)
 {
 	int i;
 
@@ -118,7 +118,7 @@ static void answer_cpuid(struct pt_regs *regs)
 }
 
 /* Does the host have all that programs will be told it has? */
-bool gh_processor_will_do(void)
+bool bl_processor_will_do(void)
 {
 	u32 a, b, c, d;
 	int i;
@@ -131,7 +131,7 @@ bool gh_processor_will_do(void)
 		cpuid_count(want->leaf, want->sub, &a, &b, &c, &d);
 		if ((b & want->b) == want->b && (c & want->c) == want->c && (d & want->d) == want->d)
 			continue;
-		pr_err("groundhog: this host is no x86-64-v3, leaf %x lacks %x %x %x\n",
+		pr_err("badluck: this host is no x86-64-v3, leaf %x lacks %x %x %x\n",
 		       want->leaf, want->b & ~b, want->c & ~c, want->d & ~d);
 		return false;
 	}
@@ -140,14 +140,14 @@ bool gh_processor_will_do(void)
 
 static void answer_rdtsc(struct pt_regs *regs)
 {
-	u64 now = gh_ticks();
+	u64 now = bl_ticks();
 
 	regs->ax = (u32)now;
 	regs->dx = now >> 32;
 }
 
 /* A general protection fault in user space. True: it was one of the above. */
-bool gh_fixup_gp(struct pt_regs *regs)
+bool bl_fixup_gp(struct pt_regs *regs)
 {
 	unsigned char code[MAX_INSN_SIZE];
 	int got = insn_fetch_from_user(regs, code);
