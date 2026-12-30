@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import virtax
 
-from badluck.case import Case
+from badluck.case import DEFAULT_IMAGE, Case, sources
 
 
 @pytest.fixture
@@ -47,3 +47,17 @@ def test_the_same_files_make_the_same_archive(directory: Path) -> None:
     assert case.archive() == before
     with tarfile.open(fileobj=io.BytesIO(before)) as tar:
         assert [(entry.name, entry.mode, entry.uid) for entry in tar] == [("run", 0o755, 0)]
+
+
+def test_an_image_with_a_digest_is_the_same_in_every_registry() -> None:
+    digest = DEFAULT_IMAGE.partition("@")[2]
+    assert sources(DEFAULT_IMAGE) == (
+        f"mirror.gcr.io/library/busybox@{digest}",
+        f"public.ecr.aws/docker/library/busybox@{digest}",
+        DEFAULT_IMAGE,
+    )
+
+
+@pytest.mark.parametrize("image", ["docker.io/library/debian:13", "ghcr.io/skillmerc/thing@sha256:12", "debian"])
+def test_any_other_image_comes_from_where_it_says(image: str) -> None:
+    assert sources(image) == (image,)

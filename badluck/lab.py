@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -20,7 +21,7 @@ from typing import TypeVar
 
 import virtax
 
-from .case import DEFAULT_IMAGE, Case
+from .case import DEFAULT_IMAGE, Case, sources
 from .future import Future
 from .wire import End, Gone, Moment, Wire
 
@@ -30,6 +31,8 @@ _TAG = "badluck"
 _PIECE = virtax.MiB
 _LARGEST_ARCHIVE = 4 * virtax.GiB  # and what is not used costs nothing
 _WAITS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0)
+_HEAD_START = 10.0  # seconds that a registry has to itself before the next one is asked too
+_LONGEST_FETCH = 600.0
 
 _FILL_BOOT = "gunzip > /dev/vdb && sync"
 _FILL_FILES = """
@@ -81,10 +84,11 @@ class Lab:
         boot, files, system = await asyncio.gather(
             client.disk.create(_size_of_disk(content), name=self._name("boot"), tags=tags, wait=True),
             client.disk.create(_LARGEST_ARCHIVE, name=self._name("files"), tags=tags, wait=True),
-            client.disk.from_image(case.image, name=self._name("system"), tags=tags, wait=True),
+            self._fetch(case.image),
         )
+        tools = await self._fetch(DEFAULT_IMAGE)
         helper = await client.machine.create(
-            await client.image.oci(DEFAULT_IMAGE, name=self._name("helper"), tags=tags),
+            virtax.FromOci(disk=tools.id, says=tools.says),
             cpus=1,
             memory=256 * virtax.MiB,
             name=self._name("helper"),
@@ -188,6 +192,25 @@ class Lab:
             await client.point.remove(point)
         for disk in await client.disk.list(tags=[tag]):
             await self._forget(disk.id)
+
+    async def _fetch(self, image: str) -> virtax.Disk:
+        """A disk with the files of an image. A registry can have had enough of an address that many share, and virtax
+        then asks it again and again, without an end and without a word. So the next one gets its turn after a while."""
+        places, asked, start = iter(sources(image)), dict[str, virtax.Disk](), time.monotonic()
+        while True:
+            for place, disk in asked.items():
+                asked[place] = now = await self._client.disk.get(disk)
+                if now.ready:
+                    return now
+            waited, all_failed = time.monotonic() - start, all(disk.failed for disk in asked.values())
+            if all_failed or waited > _HEAD_START * len(asked):
+                if untried := next(places, None):
+                    disk = await self._client.disk.from_image(untried, name=self._name("image"), tags=self._tags)
+                    asked[untried] = disk
+                elif all_failed or waited > _LONGEST_FETCH:
+                    why = (f"  {place}: {disk.failed or disk.waiting}" for place, disk in asked.items())
+                    raise RuntimeError("\n".join((f"nobody gave the image within {waited:.0f} s:", *why)))
+            await asyncio.sleep(0.1)
 
     async def _run(self, machine: virtax.Placed, script: str, given: bytes) -> None:
         """Run a shell script in a machine, with bytes to read."""

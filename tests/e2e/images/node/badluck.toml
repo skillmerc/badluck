@@ -1,2 +1,3 @@
-image = "mirror.gcr.io/library/node:24-alpine"
+# node:24-alpine as it was in December 2026
+image = "docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
 memory = 512
