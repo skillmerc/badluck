@@ -1,0 +1,31 @@
+# Try badluck without a server: fork this repository, open "Actions", choose "try it" and press "Run workflow".
+# It installs a virtax on GitHub's own machine, and then does what the README says, word for word.
+name: try it
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: { description: "how long to hunt for the SQLite bug, 0 for not at all", default: "30" }
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install a one-server virtax on this machine
+        run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
+      - name: The README, word for word
+        run: python3 ci/readme.py README.md
+      - name: Find, shrink, replay and explain a small failure
+        run: |
+          python3 -m venv ~/venv && ~/venv/bin/pip install -q .
+          ~/venv/bin/badluck hunt examples/counter || [ $? = 1 ]
+      - name: Find the SQLite bug from nothing
+        if: inputs.minutes != '0'
+        run: |
+          examples/sqlite-wal-reset/get
+          ~/venv/bin/badluck hunt examples/sqlite-wal-reset --minutes "$MINUTES" || [ $? = 1 ]
+        env:
+          MINUTES: ${{ inputs.minutes }}

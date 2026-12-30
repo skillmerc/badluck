@@ -35,6 +35,7 @@ missing=$(grep -E '^CONFIG_|is not set$' "$here/config" | sed 's/^# \(CONFIG_[A-
   esac
 done)
 [ -z "$missing" ] || { echo "not in the kernel's config:"; echo "$missing"; exit 1; }
-make -s -j"$(nproc)" CC="$cc" KBUILD_BUILD_USER=skillmerc KBUILD_BUILD_HOST=badluck bzImage
+make -s -j"$(nproc)" CC="$cc" KBUILD_BUILD_USER=skillmerc KBUILD_BUILD_HOST=badluck \
+  KBUILD_BUILD_TIMESTAMP="Fri Jan 1 00:00:00 UTC 2027" bzImage
 cp arch/x86/boot/bzImage "$out"
 ls -l "$out"
