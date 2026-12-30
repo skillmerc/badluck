@@ -12,6 +12,14 @@ def test_a_line_says_it_all() -> None:
     assert str(future) == LINE
 
 
+def test_a_pause_for_anybody_at_many_arrivals() -> None:
+    line = "seed=1 rand=1 pauses=any:4b1b5c~a03f*3-70+20,any:4b1b60~a040*5+20"
+    future = Future.parse(line)
+    assert future.pauses == (Pause(0, 0, 0x4B1B5C, 0xA03F, 3, 20, last=70), Pause(0, 0, 0x4B1B60, 0xA040, 5, 20))
+    assert [pause.times for pause in future.pauses] == [68, 1]
+    assert str(future) == line
+
+
 def test_no_pauses() -> None:
     assert str(Future(3, 4)) == "seed=3 rand=4"
     assert Future.parse("seed=3 rand=4") == Future(3, 4)

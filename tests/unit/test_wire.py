@@ -89,12 +89,13 @@ def test_events() -> None:
 
 def test_pauses_that_began_and_one_that_did_not() -> None:
     answer = (
-        b"@bl pause 0 known=1 event=474 time=8185942 halfway=1 comm=sqlite3\n@bl frame b1b5c /case/sqlite3\n"
-        b"@bl frame 110d57 /case/sqlite3\n@bl pause 1 known=0 event=0 time=0 halfway=0 comm=\n@bl pauses end\n"
+        b"@bl pause 0 known=1 event=474 time=8185942 halfway=1 arrived=9 held=2 who=107 comm=the shop\n"
+        b"@bl frame b1b5c /case/sqlite3\n@bl frame 110d57 /case/sqlite3\n"
+        b"@bl pause 1 known=0 event=0 time=0 halfway=0 arrived=0 held=0 who=0 comm=\n@bl pauses end\n"
     )
     held, _ = ask(answer, lambda wire: wire.held())
     stack = (Spot("/case/sqlite3", 0xB1B5C), Spot("/case/sqlite3", 0x110D57))
-    assert held == [Held(True, 474, 8185942, True, "sqlite3", stack), Held(False, 0, 0, False, "", ())]
+    assert held == [Held(True, 474, 8185942, True, "the shop", stack, 107, 2), Held(False, 0, 0, False, "", (), 0, 0)]
 
 
 def test_a_machine_that_falls_silent_is_quoted() -> None:

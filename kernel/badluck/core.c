@@ -90,25 +90,49 @@ static void begin_future(u64 rand)
 	bl_seed_random(rand);
 }
 
-/* pauses=<pid>.<execs>:<address>~<sum of the code>*<arrivals>+<microseconds>,... */
+/*
+ * One of them: <who>:<address>~<sum of the code>*<arrival>[-<last>]+<microseconds>
+ * where <who> is <pid>.<execs> or "any".
+ */
+static bool read_pause(char *text, struct bl_pause *pause)
+{
+	char *where = strchr(text, ':'), *how_long = strchr(text, '+');
+	u64 length;
+
+	if (!where || !how_long)
+		return false;
+	*where++ = 0;
+	*how_long++ = 0;
+	if (strcmp(text, "any") &&
+	    (sscanf(text, "%u.%u", &pause->pid, &pause->execs) != 2 || !pause->pid))
+		return false;
+	switch (sscanf(where, "%llx~%hx*%u-%u", &pause->ip, &pause->code, &pause->first, &pause->last)) {
+	case 3:
+		pause->last = pause->first;
+		break;
+	case 4:
+		break;
+	default:
+		return false;
+	}
+	if (kstrtou64(how_long, 10, &length))
+		return false;
+	pause->length = length * NSEC_PER_USEC;
+	return pause->first && pause->first <= pause->last && pause->ip < TASK_SIZE_MAX;
+}
+
 static int read_pauses(char *text)
 {
 	char *one;
 
 	while ((one = strsep(&text, ",")) != NULL) {
-		struct bl_pause *pause = &bl.pauses[bl.npauses];
-		u64 length;
-
 		if (!*one)
 			continue;
 		if (bl.npauses == BL_PAUSES)
 			return -EINVAL;
-		memset(pause, 0, sizeof(*pause));
-		if (sscanf(one, "%u.%u:%llx~%hx*%u+%llu", &pause->pid, &pause->execs, &pause->ip,
-			   &pause->code, &pause->togo, &length) != 6 ||
-		    !pause->togo || pause->ip >= TASK_SIZE_MAX)
+		bl.pauses[bl.npauses] = (struct bl_pause){ };
+		if (!read_pause(one, &bl.pauses[bl.npauses]))
 			return -EINVAL;
-		pause->length = length * NSEC_PER_USEC;
 		bl.npauses++;
 	}
 	return 0;

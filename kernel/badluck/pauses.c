@@ -5,7 +5,9 @@
  * A pause names a task and which of its programs, an address in that program,
  * how often the task has to arrive there first, and how long it is held. In
  * another future the task with that number can be another program. So a pause
- * also has a sum of the code that it was found with.
+ * also has a sum of the code that it was found with. It can also be for any
+ * task, and for a range of arrivals: a search does not know at first which one
+ * of a thousand matters.
  *
  * A run in a fixed order with a few delays put in is what Emmi, Qadeer and
  * Rakamaric call "Delay-Bounded Scheduling" (POPL 2011). They found that few
@@ -23,6 +25,7 @@
 #include <linux/io.h>
 #include <linux/mm.h>
 #include <linux/ptrace.h>
+#include <linux/sched/signal.h>
 #include <linux/sched/task_stack.h>
 #include <linux/uaccess.h>
 #include <linux/vmalloc.h>
@@ -99,11 +102,28 @@ static void step_done(void)
 
 static bool is_for_me(struct bl_pause *pause)
 {
-	if (!pause->togo || pause->pid != current->pid || pause->execs != current->self_exec_id ||
-	    bl_sum_code(pause->ip) != pause->code)
+	if (pause->arrived == pause->last)
+		return false;
+	if (pause->pid && (pause->pid != current->pid || pause->execs != current->self_exec_id))
+		return false;
+	if (bl_sum_code(pause->ip) != pause->code)
 		return false;
 	pause->known = true;
 	return true;
+}
+
+/*
+ * The running task has arrived there. Is it held this time? What the coin says
+ * follows from the number of the arrival, so it stays the same when the range
+ * becomes smaller.
+ */
+static bool is_now(struct bl_pause *pause)
+{
+	u32 n = ++pause->arrived;
+
+	if (n < pause->first)
+		return false;
+	return pause->first == pause->last || bl_mix(bl_mix(bl.seed, pause->ip), n) & (1 << 20);
 }
 
 /* The very last step before user space. */
@@ -247,34 +267,29 @@ void bl_print_stack(const struct bl_stack *stack)
 /* Is @p held at the moment? */
 bool bl_is_paused(const struct task_struct *p)
 {
-	int i;
-
-	if (p->bl.waits)
-		return true;
-	for (i = 0; i < bl.npauses; i++)
-		if (bl.pauses[i].pid == p->pid && bl.pauses[i].over > bl.now)
-			return true;
-	return false;
+	return p->bl.waits || p->bl.held_until > bl.now;
 }
 
 /* When does the next pause end? 0: none is on. */
 u64 bl_next_pause_end(void)
 {
+	struct task_struct *g, *p;
 	u64 next = 0;
-	int i;
 
-	for (i = 0; i < bl.npauses; i++)
-		if (bl.pauses[i].over > bl.now && (!next || bl.pauses[i].over < next))
-			next = bl.pauses[i].over;
+	for_each_process_thread(g, p)
+		if (p->bl.held_until > bl.now && (!next || p->bl.held_until < next))
+			next = p->bl.held_until;
 	return next;
 }
 
 /* The running task has arrived. It leaves the processor on its way out. */
 static void begin_pause(struct bl_pause *pause, struct pt_regs *regs)
 {
+	pause->held++;
+	pause->who = current->pid;
 	pause->event = bl.logged;
 	pause->time = bl.now - bl.began;
-	pause->over = bl.now + pause->length;
+	current->bl.held_until = bl.now + pause->length;
 	strscpy(pause->comm, current->comm, sizeof(pause->comm));
 	bl_note_stack(&pause->stack, regs);
 	pause->halfway = bl_first_half(regs);
@@ -320,11 +335,10 @@ bool bl_trapped(struct pt_regs *regs)
 		if (pause->ip != ip || !is_for_me(pause))
 			continue;
 		ours = true;
-		pause->togo -= bl_arrives(&pause->last, regs);
-		if (pause->togo)
-			again = true;
-		else
+		if (bl_arrives(&pause->recent, regs) && is_now(pause))
 			begin_pause(pause, regs);
+		if (pause->arrived < pause->last)
+			again = true;
 	}
 	if (!ours) {
 		regs->ip++;
@@ -343,8 +357,9 @@ void bl_print_pauses(void)
 	for (i = 0; i < bl.npauses; i++) {
 		struct bl_pause *pause = &bl.pauses[i];
 
-		bl_print("@bl pause %d known=%d event=%llu time=%llu halfway=%d comm=%s\n",
-			 i, pause->known, pause->event, pause->time, pause->halfway, pause->comm);
+		bl_print("@bl pause %d known=%d event=%llu time=%llu halfway=%d arrived=%u held=%u who=%u comm=%s\n",
+			 i, pause->known, pause->event, pause->time, pause->halfway,
+			 pause->arrived, pause->held, pause->who, pause->comm);
 		bl_print_stack(&pause->stack);
 	}
 	bl_print("@bl pauses end\n");

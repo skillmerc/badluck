@@ -69,8 +69,10 @@ struct bl_place {
 
 /*
  * Hold task @pid, in the program that it is in after @execs calls of exec, for
- * @length when it arrives at @ip for the @togo-th time. @code is the sum of the
- * code there.
+ * @length when it arrives at @ip for the @first-th time. @code is the sum of the
+ * code there. If @last is more than @first, then it is held at arrivals from the
+ * one to the other, each if the toss of a coin says so. @pid 0 is for any task:
+ * then everybody's arrivals are counted together.
  */
 struct bl_pause {
 	u64	ip;
@@ -78,12 +80,15 @@ struct bl_pause {
 	u32	pid;
 	u32	execs;
 	u16	code;
+	u32	first;
+	u32	last;
 	bool	known;		/* the task was in that program */
-	struct bl_arrivals last;
-	u32	togo;		/* 0 once it has begun, and then: */
+	struct bl_arrivals recent;
+	u32	arrived;	/* how often so far */
+	u32	held;		/* and how often it was held. Of the last time: */
+	u32	who;
 	u64	event;
 	u64	time;
-	u64	over;
 	bool	halfway;	/* it began in the middle of an instruction */
 	char	comm[TASK_COMM_LEN];
 	struct bl_stack stack;

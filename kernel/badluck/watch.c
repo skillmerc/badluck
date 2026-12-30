@@ -5,10 +5,10 @@
  * It is kept closed to user space, so that every access to it faults and is
  * counted (places.c). Then the page is opened for this one instruction. That
  * is slow, and most memory of a program with threads only ever serves one of
- * them. So a page that one task came to many times in a row stays open, until
- * another task runs. And only so many accesses are watched closely, from a
- * moment on that the host names (learn=<ns>). Before and after it a page stays
- * open at once: then we only see who comes to it first.
+ * them. So a page that only one task ever came to, and that many times, stays
+ * open until another task runs. And only so many accesses are watched closely,
+ * from a moment on that the host names (learn=<ns>). Before and after it a page
+ * stays open at once: then we only see who comes to it first.
  *
  * None of this is an event or takes any of the machine's time: a run has the
  * same trace with it and without.
@@ -21,12 +21,13 @@
 #include "internal.h"
 
 #define CLOSELY		(1 << 20)	/* so many accesses are watched closely */
-#define MANY		(1 << 12)	/* times in a row */
+#define MANY		(1 << 12)	/* times */
 
-/* Who came to a page last, and how many times in a row. */
+/* Who came to a page, and how many times. */
 static struct bl_guest {
 	u32	pid;
 	u32	times;
+	bool	others;
 } guests[1 << 16];
 
 /* The pages that stay open to a task. */
@@ -151,15 +152,17 @@ void bl_leave_memory(void)
 /* Shall this page stay open to the running task? */
 static bool may_stay(u64 pfn)
 {
-	struct bl_guest *last = &guests[pfn % ARRAY_SIZE(guests)];
+	struct bl_guest *guest = &guests[pfn % ARRAY_SIZE(guests)];
 
 	if (bl.learnt || bl.now - bl.began < bl.learn)
 		return true;
 	if (++watched == CLOSELY)
 		bl.learnt = bl.now - bl.began;
-	if (last->pid != current->pid)
-		*last = (struct bl_guest){ .pid = current->pid };
-	return ++last->times > MANY;
+	if (!guest->pid)
+		guest->pid = current->pid;
+	else if (guest->pid != current->pid)
+		guest->others = true;
+	return ++guest->times > MANY && !guest->others;
 }
 
 /* Until the running task is done with its next instruction. */

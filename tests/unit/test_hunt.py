@@ -5,33 +5,45 @@ from typing import cast
 
 import virtax
 
-from badluck.future import Future
+from badluck.future import MOST_PAUSES, Future
 from badluck.hunt import Hunt, Terrain, plan
 from badluck.lab import Lab
 from badluck.wire import End, Lesson, Place, Spot
 
 PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, 256 * n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
+NINE = "seed=9 rand=9 pauses=101.2:400022~2200*18+7538,100.2:400018~1800*10+2058,100.2:400006~0600*1+395"
+TEN = "seed=10 rand=10 pauses=any:400008~0800*1-35+561,any:400007~0700*1-35+561,any:400011~1100*1-35+561,any:400016~1600*1-35+561,any:400017~1700*1-35+561,any:400018~1800*1-35+561,any:400020~2000*1-35+561,any:400026~2600*4-38+561,any:40001f~1f00*1-2000+9,any:400008~0800*1-2000+9,any:400011~1100*1-2000+9,any:400015~1500*1-2000+9,any:400021~2100*1-2000+9"
 
 
 def test_a_number_always_means_the_same_future() -> None:
-    # Written down once: a change here would make every line that a user kept mean something else.
-    assert (
-        str(plan(9, TERRAIN))
-        == "seed=9 rand=9 pauses=102.2:400005~0500*6+9777,102.2:400023~2300*3+1439,101.2:400001~0100*1+854"
-    )
+    # Written down once: with a change here every number that is written down somewhere means something else.
+    assert str(plan(9, TERRAIN)) == NINE
+    assert str(plan(10, TERRAIN)) == TEN
 
 
 def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
     seen = {place.address: place for place in PLACES}
     futures = [plan(number, TERRAIN) for number in range(8, 2008)]
-    assert {len(future.pauses) for future in futures} == {1, 2, 3, 4, 5, 6}
     pauses = [pause for future in futures for pause in future.pauses]
-    assert {pause.address for pause in pauses} == set(seen)
+    single = [pause for pause in pauses if pause.pid]
+    assert 0.4 < sum(future.pauses[0].pid > 0 for future in futures) / len(futures) < 0.6
+    assert max(len(future.pauses) for future in futures) <= MOST_PAUSES
+    assert {pause.address for pause in single} == {pause.address for pause in pauses if not pause.pid} == set(seen)
     assert all(
-        pause.pid == seen[pause.address].pid and 1 <= pause.arrival <= seen[pause.address].seen for pause in pauses
+        pause.pid == seen[pause.address].pid and 1 <= pause.arrival <= seen[pause.address].seen and pause.times == 1
+        for pause in single
     )
-    assert all(300 <= pause.micros <= 10_000 for pause in pauses)
+    assert all(5 <= pause.micros <= 10_000 for pause in pauses)
+    assert 0.5 < sum(pause.micros >= 300 for pause in pauses) / len(pauses) < 0.9
+    assert all(pause.times * pause.micros <= 2 * 10_000 for pause in pauses)
+
+
+def test_one_that_does_something_else_is_not_lost_among_many_that_do_the_same() -> None:
+    many = [Place(100 + n, 2, 0x400000 + 0x1000 * m, 7, -1, 1, 1, Spot("/case/x", m), "x") for n in range(50) for m in range(9)]
+    one = Place(99, 2, 0x500000, 7, -1, 1, 1, Spot("/case/x", 99), "x")
+    futures = [plan(number, Terrain((one, *many), 30_000_000)) for number in range(8, 1008)]
+    assert sum(any(pause.address == one.address for pause in future.pauses) for future in futures) > 100
 
 
 def test_the_first_futures_have_no_pauses() -> None:

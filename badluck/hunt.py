@@ -6,6 +6,10 @@ kernel side is kernel/badluck/places.c). And most bugs of this kind need one or 
 So a future is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses. In some
 futures the tasks also take turns, as if each had a processor of its own.
 
+Which task it has to be, and at which of its thousand visits, nobody knows. So in every other future it can be anybody,
+again and again, at a few addresses that are close to each other: much of what goes wrong does so between two accesses
+in one function.
+
 Everything follows from the number of the future: future 723 of a case is the same on every machine.
 """
 
@@ -13,7 +17,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -23,7 +27,7 @@ from math import log
 import virtax
 
 from .calls import PRIVATE
-from .future import Future, Pause
+from .future import MOST_PAUSES, Future, Pause
 from .lab import Lab
 from .pool import at_a_time
 from .wire import End, Lesson, Place, Wire
@@ -34,6 +38,10 @@ _LONGEST = 3  # the longest pause is a third of a run, and at least half of them
 _SPREAD = 33  # ... a hundredth of it. The others are anything between that and ...
 _SHORTEST = 5.0  # ... so many microseconds. A test may wait for seconds, and what goes wrong in it takes one of them.
 _TAKE_TURNS = 4  # one future in so many
+_MOST_SPOTS = 3  # at which anybody is held
+_NEAR = 256  # bytes of code between addresses that belong together
+_MOST_NEAR = 6
+_MOST_TIMES = 2000  # each takes the kernel a moment
 
 
 @dataclass(frozen=True)
@@ -92,15 +100,34 @@ def plan(number: int, terrain: Terrain) -> Future:
     turns = 2 << int(draw() * 4) if number % _TAKE_TURNS == _TAKE_TURNS - 1 else 0
     if number < _LESSONS or not terrain.places:
         return Future(number, number, turns=turns)
-    kinds = terrain.kinds
-    pauses = []
-    for _ in range(1 + int(draw() * _MOST_PAUSES)):
-        kind = kinds[int(draw() * len(kinds))]
-        tasks = kind[int(draw() * len(kind))]
-        place = tasks[int(draw() * len(tasks))]
-        arrival = 1 + int(draw() * place.seen)
-        pauses.append(Pause(place.pid, place.execs, place.address, place.code, arrival, _length(terrain, draw)))
-    return Future(number, number, tuple(pauses), turns)
+    if draw() < 0.5:
+        pauses = [_somebody(terrain, draw) for _ in range(1 + int(draw() * _MOST_PAUSES))]
+    else:
+        pauses = [pause for _ in range(1 + int(draw() * _MOST_SPOTS)) for pause in _anybody(terrain, draw)]
+    return Future(number, number, tuple(pauses[:MOST_PAUSES]), turns)
+
+
+def _somebody(terrain: Terrain, draw: Callable[[], float]) -> Pause:
+    """One task is held once."""
+    kind = terrain.kinds[int(draw() * len(terrain.kinds))]
+    tasks = kind[int(draw() * len(kind))]
+    place = tasks[int(draw() * len(tasks))]
+    arrival = 1 + int(draw() * place.seen)
+    return Pause(place.pid, place.execs, place.address, place.code, arrival, _length(terrain, draw))
+
+
+def _anybody(terrain: Terrain, draw: Callable[[], float]) -> Iterator[Pause]:
+    """Whoever comes to an address, or to one of some next to it, is held at every other visit. All of that together
+    takes about a third of a run: many short pauses, or a few long ones."""
+    kind = terrain.kinds[int(draw() * len(terrain.kinds))]
+    here = kind[int(draw() * len(kind))]
+    near = [tasks for tasks in kind if tasks is not here and abs(tasks[0].address - here[0].address) <= _NEAR]
+    micros = _length(terrain, draw)
+    times = min(max(1, int(2 * terrain.nanos / 1000 / _LONGEST / micros)), _MOST_TIMES)
+    for tasks in (here, *(tasks for tasks in near if draw() < min(0.5, _MOST_NEAR / len(near)))):
+        seen = sum(place.seen for place in tasks)
+        first = 1 + int(draw() * max(1, seen - times + 1))
+        yield Pause(0, 0, tasks[0].address, tasks[0].code, first, micros, first + times - 1)
 
 
 class Hunt:

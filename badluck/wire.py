@@ -113,7 +113,8 @@ class Held:
     """What became of a pause: when it began, and the task's call stack at that moment. Empty: it never began.
 
     `known`: the task was in the program that the pause is for. `halfway`: it began in the middle of an instruction,
-    which had read memory by then and not yet written it."""
+    which had read memory by then and not yet written it. `pid` is the task that was held. If that was several `times`,
+    all of this is about the last one."""
 
     known: bool
     event: int
@@ -121,6 +122,8 @@ class Held:
     halfway: bool
     program: str
     stack: tuple[Spot, ...]
+    pid: int = 0
+    times: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,9 +195,11 @@ class Wire:
         begins = [number for number, line in enumerate(lines) if line.startswith("@bl pause ")]
         found = []
         for begin, end in pairwise([*begins, len(lines) - 1]):
-            known, event, nanos, halfway, program = (word.partition("=")[2] for word in lines[begin].split(" ", 7)[3:])
+            words = lines[begin].split(" ", 10)[3:]
+            known, event, nanos, halfway, _arrived, times, pid, program = (word.partition("=")[2] for word in words)
             stack = _stack(lines[begin + 1 : end])
-            found.append(Held(known == "1", int(event), int(nanos), halfway == "1", program, stack))
+            held = Held(known == "1", int(event), int(nanos), halfway == "1", program, stack, int(pid), int(times))
+            found.append(held)
         return found
 
     @staticmethod
