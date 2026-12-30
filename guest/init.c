@@ -58,18 +58,28 @@ static void attach(const char *type, const char *from, const char *at, const cha
 		die(at);
 }
 
-/*
- * A clone lives for one run, so nothing has to survive a power cut: spare the
- * host the flushes. To programs fsync looks as it always does.
- */
-static void skip_flushes(void)
+static void set(const char *setting, const char *value)
 {
-	static const char setting[] = "/sys/block/vda/queue/write_cache";
 	int fd = open(setting, O_WRONLY | O_CLOEXEC);
 
-	if (fd < 0 || write(fd, "write through", 13) != 13)
+	if (fd < 0 || write(fd, value, strlen(value)) < 0)
 		die(setting);
 	close(fd);
+}
+
+static void set_limits(void)
+{
+	/*
+	 * A clone lives for one run, so nothing has to survive a power cut: spare
+	 * the host the flushes. To programs fsync looks as it always does.
+	 */
+	set("/sys/block/vda/queue/write_cache", "write through");
+	/*
+	 * How much may wait to be written follows from how much memory is free,
+	 * and that differs by a few pages from host to host. Here it does not.
+	 */
+	set("/proc/sys/vm/dirty_background_bytes", "16777216");
+	set("/proc/sys/vm/dirty_bytes", "67108864");
 }
 
 /* Reap whatever ends, until @child does. */
@@ -195,8 +205,9 @@ int main(int argc, char **argv)
 	device = open(DEVICE, O_RDWR | O_CLOEXEC);
 	if (device < 0 || ioctl(device, BL_BEGIN))
 		die(DEVICE);
+	attach("proc", "proc", "/proc", NULL);
 	attach("sysfs", "sys", "/sys", NULL);
-	skip_flushes();
+	set_limits();
 	attach("ext4", "/dev/vda2", "/disk", "noinit_itable");
 	unpack("/dev/vdb", "/disk");
 	enter("/disk");

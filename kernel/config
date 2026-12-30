@@ -29,7 +29,7 @@ CONFIG_CPU_SUP_INTEL=y
 CONFIG_CPU_SUP_AMD=y
 CONFIG_DMI=y
 CONFIG_CMDLINE_BOOL=y
-CONFIG_CMDLINE="console=ttyS0 tsc=reliable tsc_early_khz=1000000 clearcpuid=rdrand,rdseed,avx512f,xsaves,xsavec,xsaveopt,amx_tile nopcid norandmaps panic=0"
+CONFIG_CMDLINE="console=ttyS0 tsc=reliable tsc_early_khz=1000000 clearcpuid=rdrand,rdseed,avx512f,xsaves,xsavec,xsaveopt,amx_tile,pku,pdpe1gb no5lvl nopcid norandmaps panic=0"
 
 # the first files are in the image, see guest/init.c
 CONFIG_BLK_DEV_INITRD=y

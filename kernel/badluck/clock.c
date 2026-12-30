@@ -2,11 +2,11 @@
 /*
  * Time and interrupts of a sealed machine.
  *
- * The clock is a counter that moves when the machine does something: a trip
- * into the kernel, a look at the clock. When nobody can run, it jumps to
- * whatever comes next. No interrupt from outside is delivered; the two that
- * Linux waits for, its timer and the end of a disk request, are handed to it
- * here, on the way to user space or in the idle loop, when the clock says so.
+ * The clock is a counter that moves when a program makes a trip into the
+ * kernel. When nobody can run, it jumps to whatever comes next. No interrupt
+ * from outside is delivered; the two that Linux waits for, its timer and the
+ * end of a disk request, are handed to it here, on the way to user space or in
+ * the idle loop, when the clock says so.
  */
 #include <linux/hardirq.h>
 #include <linux/interrupt.h>
@@ -17,9 +17,15 @@
 #include <asm/irq_regs.h>
 #include "internal.h"
 
+/*
+ * How often Linux looks at the clock between two events depends on what it has
+ * to do for itself, and that differs a little from host to host. So a look is
+ * free, unless there are so many that somebody must be waiting for the clock.
+ */
 noinstr u64 bl_tsc(void)
 {
-	bl.now += BL_LOOK;
+	if (++bl.glances > BL_FREE)
+		bl.now += BL_LOOK;
 	return bl.now;
 }
 

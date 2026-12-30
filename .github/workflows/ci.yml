@@ -36,11 +36,34 @@ jobs:
       - run: pytest tests/e2e -v --durations 0 -k "not images"
 
   images:
+    name: images, machine ${{ matrix.machine }}
     needs: kernel
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    strategy:
+      matrix:
+        machine: [1, 2, 3, 4]
+    env:
+      BADLUCK_TRACES: ${{ github.workspace }}/seen/traces
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/badluck
         with: { virtax: true }
+      - run: mkdir seen && grep -m 1 'model name' /proc/cpuinfo | tee seen/processor
       - run: pytest tests/e2e -v --durations 0 -k images -rP
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seen-${{ matrix.machine }}
+          path: seen
+
+  agree:
+    name: all machines saw the same
+    needs: images
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: seen-* }
+      - run: sort seen-*/processor | uniq -c | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: sort seen-*/traces | uniq -c | tee counts
+      - run: "! grep -v '^ *4 ' counts"

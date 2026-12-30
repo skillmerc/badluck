@@ -30,6 +30,19 @@
  }
  #else
  static inline bool arch_irq_work_has_interrupt(void)
+--- a/arch/x86/include/asm/pgtable.h
++++ b/arch/x86/include/asm/pgtable.h
+@@ -1621,6 +1621,10 @@
+ {
+ 	unsigned long need_pte_bits = _PAGE_PRESENT|_PAGE_USER;
+ 
++	/* badluck closes pages to programs, to see who comes. To the kernel they stay open. */
++	if (IS_ENABLED(CONFIG_BADLUCK))
++		need_pte_bits = _PAGE_PRESENT;
++
+ 	/*
+ 	 * Write=0,Dirty=1 PTEs are shadow stack, which the kernel
+ 	 * shouldn't generally allow access to, but since they
 --- a/arch/x86/include/asm/tlbflush.h
 +++ b/arch/x86/include/asm/tlbflush.h
 @@ -379,6 +379,10 @@
@@ -157,6 +170,19 @@
  	cpu = c->cpu_index;
  	seq_printf(m, "processor\t: %u\n"
  		   "vendor_id\t: %s\n"
+--- a/arch/x86/kernel/fpu/xstate.c
++++ b/arch/x86/kernel/fpu/xstate.c
+@@ -878,6 +878,10 @@
+ 		fpu_kernel_cfg.max_features &= XFEATURE_MASK_USER_SUPPORTED |
+ 					XFEATURE_MASK_SUPERVISOR_SUPPORTED;
+ 
++	/* signal handlers find their stack below these, so they need the same room on every host */
++	if (IS_ENABLED(CONFIG_BADLUCK))
++		fpu_kernel_cfg.max_features &= XFEATURE_MASK_FPSSE | XFEATURE_MASK_YMM;
++
+ 	fpu_user_cfg.max_features = fpu_kernel_cfg.max_features;
+ 	fpu_user_cfg.max_features &= XFEATURE_MASK_USER_SUPPORTED;
+ 
 --- a/arch/x86/kernel/fpu/xstate.h
 +++ b/arch/x86/kernel/fpu/xstate.h
 @@ -227,6 +227,10 @@
@@ -170,6 +196,28 @@
  }
  
  /*
+--- a/arch/x86/kernel/irq.c
++++ b/arch/x86/kernel/irq.c
+@@ -2,6 +2,7 @@
+ /*
+  * Common interrupt code for 32 and 64 bit
+  */
++#include <linux/badluck.h>
+ #include <linux/cpu.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel_stat.h>
+@@ -322,7 +323,10 @@
+ 	/* entry code tells RCU that we're not quiescent.  Check it. */
+ 	RCU_LOCKDEP_WARN(!rcu_is_watching(), "IRQ failed to wake up RCU");
+ 
+-	if (unlikely(!call_irq_handler(vector, regs)))
++	/* a sealed badluck machine does not listen to devices */
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
++		apic_eoi();
++	else if (unlikely(!call_irq_handler(vector, regs)))
+ 		apic_eoi();
+ 
+ 	set_irq_regs(old_regs);
 --- a/arch/x86/kernel/process.c
 +++ b/arch/x86/kernel/process.c
 @@ -2,6 +2,7 @@
@@ -323,11 +371,14 @@
  #include <linux/module.h>
  #include <linux/mutex.h>
  #include <linux/interrupt.h>
-@@ -460,12 +461,15 @@
+@@ -460,12 +461,18 @@
  		return virtblk_fail_to_queue(req, err);
  	}
  
 -	if (bd->last && virtqueue_kick_prepare(vblk->vqs[qid].vq))
++	/* badluck waits for the answer itself, so the device need not ring */
++	if (IS_ENABLED(CONFIG_BADLUCK) && bl_sealed)
++		virtqueue_disable_cb(vblk->vqs[qid].vq);
 +	if ((bd->last || IS_ENABLED(CONFIG_BADLUCK)) &&
 +	    virtqueue_kick_prepare(vblk->vqs[qid].vq))
  		notify = true;
@@ -340,7 +391,7 @@
  	return BLK_STS_OK;
  }
  
-@@ -1272,7 +1276,8 @@
+@@ -1272,7 +1279,8 @@
  
  static const struct blk_mq_ops virtio_mq_ops = {
  	.queue_rq	= virtio_queue_rq,

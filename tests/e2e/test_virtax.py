@@ -21,7 +21,7 @@ from badluck.cli import main
 from badluck.future import Future
 from badluck.lab import Lab
 from badluck.pool import at_a_time
-from badluck.wire import End, Silent, Wire
+from badluck.wire import End, Lesson, Silent, Wire
 
 T = TypeVar("T")
 
@@ -116,17 +116,31 @@ def test_programs_that_wait_in_a_loop() -> None:
 
 @pytest.mark.parametrize("name", sorted(path.name for path in (HERE / "images").iterdir()))
 def test_images(name: str) -> None:
-    """Software as its makers publish it: two futures, ten clones for each."""
+    """Software as its makers publish it: two futures, ten clones for each. And to be watched changes nothing.
 
-    async def use(lab: Lab, point: virtax.Point) -> list[End]:
-        futures = [Future(seed, seed) for seed in (1, 2) for _ in range(10)]
-        return [end async for end in at_a_time(4, (live(lab, point, future) for future in futures))]
+    CI does this on several machines, of AMD and of Intel, and compares what they wrote to $BADLUCK_TRACES."""
 
-    ends = Counter(with_point(HERE / "images" / name, use))
-    for end in ends:
-        print(f"{ends[end]} clones: {end.events} events in {end.nanos / 1e6:.3f} ms, memory {end.memory}\n{end.text}")
-    assert all(end.good for end in ends)
-    assert sorted(ends.values()) == [10, 10]
+    async def use(lab: Lab, point: virtax.Point) -> tuple[list[tuple[int, End]], Lesson]:
+        async def one(seed: int) -> tuple[int, End]:
+            return seed, await live(lab, point, Future(seed, seed))
+
+        ends = [end async for end in at_a_time(4, (one(seed) for seed in (1, 2) for _ in range(10)))]
+        async with lab.clone(point) as wire:
+            return ends, await wire.learn(Future(1, 1))
+
+    every, lesson = with_point(HERE / "images" / name, use)
+    clones = Counter(every)
+    for (seed, end), times in clones.items():
+        print(f"seed {seed}, {times} clones: {end.events} events in {end.nanos / 1e6:.3f} ms, memory {end.memory}")
+        print(end.text)
+    print(f"tasks meet at {len(lesson.places)} places, watched up to {lesson.until / 1e6:.3f} ms")
+    assert sorted(clones.values()) == [10, 10]
+    ends = dict(clones.keys())
+    assert all(end.good for end in ends.values())
+    assert lesson.end.trace == ends[1].trace
+    if log := os.environ.get("BADLUCK_TRACES"):
+        with Path(log).open("a") as traces:
+            traces.writelines(f"{name} seed={seed} {ends[seed].trace}\n" for seed in sorted(ends))
 
 
 @pytest.mark.parametrize(
