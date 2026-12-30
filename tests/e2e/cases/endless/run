@@ -1,0 +1,3 @@
+#!/bin/sh
+point
+while :; do sleep 1; done

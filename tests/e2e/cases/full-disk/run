@@ -1,0 +1,6 @@
+#!/bin/sh
+# The disk of /tmp is full in the middle of a write.
+mount -t tmpfs -o size=1m none /tmp
+point
+head -c 2000000 /dev/zero > /tmp/file
+echo "head ended with $?, $(stat -c %s /tmp/file) bytes are there"

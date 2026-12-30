@@ -1,0 +1,162 @@
+"""On a real virtax: needs VIRTAX_API, VIRTAX_API_KEY and GROUNDHOG_KERNEL, the path of the boot disk."""
+
+import asyncio
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections import Counter
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import TypeVar
+
+import pytest
+import virtax
+
+from groundhog.case import Case
+from groundhog.cli import main
+from groundhog.future import Future
+from groundhog.lab import Lab
+from groundhog.pool import at_a_time
+from groundhog.wire import End, Silent, Wire
+
+T = TypeVar("T")
+
+HERE = Path(__file__).parent
+KERNEL = Path(os.environ.get("GROUNDHOG_KERNEL", "missing"))
+COUNTER = HERE.parent.parent / "examples" / "counter"
+
+pytestmark = pytest.mark.skipif(not KERNEL.exists(), reason="needs virtax and groundhog's kernel")
+
+
+@asynccontextmanager
+async def at_point(directory: Path) -> AsyncIterator[tuple[Lab, virtax.Point]]:
+    async with virtax.AsyncClient() as client:
+        lab = Lab(client, f"test-{os.getpid()}")
+        try:
+            yield lab, await lab.point(KERNEL, Case.load(directory))
+        finally:
+            await lab.clean()
+
+
+def with_point(name: str, use: Callable[[Lab, virtax.Point], Awaitable[T]]) -> T:
+    async def run() -> T:
+        async with at_point(HERE / "cases" / name) as (lab, point):
+            return await use(lab, point)
+
+    return asyncio.run(run())
+
+
+async def live(lab: Lab, point: virtax.Point, future: Future) -> End:
+    async with lab.clone(point) as wire:
+        return await wire.run(future, memory=True)
+
+
+async def left_over() -> Counter[str]:
+    async with virtax.AsyncClient() as client:
+        tag = ["groundhog"]
+        machines, points, disks = await asyncio.gather(
+            client.machine.list(tags=tag), client.point.list(tags=tag), client.disk.list(tags=tag)
+        )
+        return Counter(machines=len(machines), points=len(points), disks=len(disks))
+
+
+def test_clones_with_the_same_future_are_the_same_to_the_last_bit_of_memory() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> list[End]:
+        return [end async for end in at_a_time(5, (live(lab, point, Future(1, 2)) for _ in range(40)))]
+
+    ends = with_point("senses", use)
+    assert len(ends) == 40
+    assert len(set(ends)) == 1
+    assert ends[0].good
+    assert int(ends[0].memory, 16) != 0
+
+
+def test_a_future_does_not_depend_on_the_boot() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> str:
+        end = await live(lab, point, Future(1, 2))
+        return f"{end.trace} {end.text}"
+
+    assert with_point("senses", use) == with_point("senses", use)
+
+
+def test_other_random_numbers_and_the_same_time() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> tuple[End, End]:
+        return await live(lab, point, Future(1, 2)), await live(lab, point, Future(1, 3))
+
+    one, other = (end.text.splitlines() for end in with_point("senses", use))
+    assert one[0] == other[0], "the date is the same"
+    assert one[2:5] != other[2:5], "the uuid and /dev/urandom are not"
+
+
+@pytest.mark.parametrize(
+    ("name", "why", "status", "says"),
+    [
+        ("asleep", "out of time", -1, ""),
+        ("endless", "out of time", -1, ""),
+        ("crash", "done", 7, "it ended with 139"),
+        ("full-disk", "done", 0, "head ended with 1, 1048576 bytes are there"),
+    ],
+)
+def test_bad_ends(name: str, why: str, status: int, says: str) -> None:
+    async def use(lab: Lab, point: virtax.Point) -> list[End]:
+        return [end async for end in at_a_time(3, (live(lab, point, Future(4, 4)) for _ in range(6)))]
+
+    ends = with_point(name, use)
+    assert {(end.why, end.status) for end in ends} == {(why, status)}
+    assert says in ends[0].text
+    assert len({end.trace for end in ends}) == 1
+
+
+def test_a_case_that_never_calls_point() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> None:
+        raise AssertionError("there is a point")
+
+    with pytest.raises(Silent, match="ended before it called point"):
+        with_point("never-at-point", use)
+
+
+async def kill_a_clone() -> None:
+    async with virtax.AsyncClient() as client:
+        machines = await client.machine.list(tags=["groundhog"])
+        clone = next(machine for machine in machines if "clone" in (machine.name or ""))
+        await client.machine.stop(clone, force=True, wait=True)
+
+
+def test_another_clone_takes_the_place_of_one_that_is_lost() -> None:
+    async def use(lab: Lab, point: virtax.Point) -> tuple[End, End, int]:
+        async def lost_once(wire: Wire) -> End:
+            if not lab.lost:
+                await kill_a_clone()
+            return await wire.run(Future(1, 2), memory=True)
+
+        return await live(lab, point, Future(1, 2)), await lab.with_clone(point, lost_once), lab.lost
+
+    before, after, lost = with_point("senses", use)
+    assert before == after
+    assert lost == 1
+
+
+def test_hunt_finds_shrinks_replays_and_explains(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["hunt", str(COUNTER), "--kernel", str(KERNEL), "--minutes", "3", "--times", "20"]) == 1
+    said = capsys.readouterr().out
+    assert "20 of 20 clones: exit status 1: total: " in said
+    small = said.split("smallest future that still fails:\n  ")[1].splitlines()[0]
+    assert len(Future.parse(small).pauses) <= 1
+    assert "loses the processor" in said or not Future.parse(small).pauses
+    assert main(["replay", str(COUNTER), small, "--kernel", str(KERNEL), "--times", "5"]) == 1
+    assert "5 of 5 clones: exit status 1" in capsys.readouterr().out
+
+
+def test_nothing_is_left_even_after_a_kill() -> None:
+    command = [sys.executable, "-m", "groundhog", "hunt", str(HERE / "cases" / "senses"), "--kernel", str(KERNEL)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as hunt:
+        assert hunt.stdout
+        while "futures in" not in hunt.stdout.readline():
+            time.sleep(0.01)
+        hunt.send_signal(signal.SIGKILL)
+    assert asyncio.run(left_over()).total() > 0
+    assert main(["clean"]) == 0
+    assert asyncio.run(left_over()).total() == 0

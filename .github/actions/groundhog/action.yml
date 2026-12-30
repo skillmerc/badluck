@@ -1,0 +1,23 @@
+name: groundhog
+description: Install the groundhog command, and a one-server virtax to run it on
+inputs:
+  virtax:
+    description: Also install virtax on this runner and fetch the kernel that this run built
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python3 -m venv ~/venv
+        ~/venv/bin/pip install -q -e . --group dev
+        echo "$HOME/venv/bin" >> "$GITHUB_PATH"
+    - if: inputs.virtax == 'true'
+      uses: actions/download-artifact@v4
+      with: { name: kernel, path: kernel-built }
+    - if: inputs.virtax == 'true'
+      shell: bash
+      run: |
+        echo "GROUNDHOG_KERNEL=$PWD/kernel-built/groundhog-boot.raw" >> "$GITHUB_ENV"
+        sudo chmod 666 /dev/kvm
+        ci/virtax-up.sh

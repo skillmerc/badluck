@@ -1,0 +1,5 @@
+#!/bin/sh
+point
+sh -c 'kill -SEGV $$'
+echo "it ended with $?"
+exit 7

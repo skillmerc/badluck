@@ -1,0 +1,72 @@
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from groundhog.explain import Symbols, story
+from groundhog.future import Future, Pause
+from groundhog.wire import Event, Held, Spot
+
+SOURCE = """
+#include <unistd.h>
+__attribute__((noinline)) int buy(int n)
+{
+    return getpid() + n;
+}
+int main(void) { return buy(1) == 0; }
+"""
+
+
+@pytest.fixture(scope="module")
+def case(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    if not (shutil.which("gcc") and shutil.which("readelf")):
+        pytest.skip("needs gcc and binutils")
+    directory = tmp_path_factory.mktemp("case")
+    (directory / "shop.c").write_text(SOURCE)
+    subprocess.run(["gcc", "-g", "-O1", "-o", "shop", "shop.c"], cwd=directory, check=True)
+    return directory
+
+
+def offset_of(binary: Path, function: str) -> int:
+    said = subprocess.run(["readelf", "-sW", binary], capture_output=True, text=True, check=True).stdout
+    address = next(int(line.split()[1], 16) for line in said.splitlines() if line.endswith(f" {function}"))
+    parts = subprocess.run(["readelf", "-lW", binary], capture_output=True, text=True, check=True).stdout
+    for line in parts.splitlines():
+        words = line.split()
+        if words[:1] == ["LOAD"] and int(words[2], 16) <= address < int(words[2], 16) + int(words[4], 16):
+            return address - int(words[2], 16) + int(words[1], 16)
+    raise AssertionError(function)
+
+
+def test_a_place_in_a_program_gets_its_name(case: Path) -> None:
+    offset = offset_of(case / "shop", "buy")
+    assert Symbols(case).lines(Spot("/groundhog/shop", offset)) == ["buy  shop.c:4"]
+
+
+def test_a_place_without_symbols_stays_a_number(tmp_path: Path) -> None:
+    (tmp_path / "text").write_text("no program")
+    symbols = Symbols(tmp_path)
+    assert symbols.lines(Spot("/bin/busybox", 0x40)) == ["/bin/busybox+0x40"]
+    assert symbols.lines(Spot("/groundhog/text", 0x40)) == ["/groundhog/text+0x40"]
+    assert symbols.lines(Spot("/groundhog/gone", 0x40)) == ["/groundhog/gone+0x40"]
+
+
+def test_a_story(tmp_path: Path) -> None:
+    future = Future(1, 1, (Pause(107, 0x40, 2, 2000), Pause(9, 0x50, 1, 10)))
+    held = [Held(3, 1_000_000, "copy", (Spot("/bin/copy", 0x40),)), Held(0, 0, "", ())]
+    events = [
+        Event(1, 900_000, "enter", 107, 0, 0x40, "copy"),
+        Event(4, 1_100_000, "enter", 106, 72, 0x60, "sell"),
+        Event(5, 1_200_000, "enter", 106, 72, 0x60, "sell"),
+        Event(6, 1_300_000, "idle", 0, 0, 0, "idle"),
+        Event(7, 1_400_000, "enter", 106, 18, 0x60, "sell"),
+        Event(8, 3_100_000, "enter", 106, 18, 0x60, "sell"),
+    ]
+    assert list(story(future, held, events, Symbols(tmp_path))) == [
+        "1.000 ms  copy (task 107) loses the processor for 2 ms, in",
+        "    /bin/copy+0x40",
+        "1.100 ms  sell (task 106): fcntl x 2, pwrite64",
+        "3.000 ms  copy (task 107) goes on",
+        "The pause 9:50*1+10 never began: the task did not come there so often.",
+    ]

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Waits for a word that nobody says.
+mkfifo word
+point
+read -r _ <> word

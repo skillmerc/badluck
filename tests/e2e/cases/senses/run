@@ -1,0 +1,12 @@
+#!/bin/sh
+# All that a program can ask to tell one machine or one moment from another.
+point
+{
+  date +%s.%N
+  cat /proc/uptime /proc/sys/kernel/random/uuid
+  head -c 32 /dev/urandom | od -An -tx1
+  echo $$ && sh -c 'echo $$'
+  ls -lid --full-time /proc/self /tmp /groundhog/run
+  sleep 0.0123 && date +%s.%N
+  cat /proc/cpuinfo
+} 2>&1
