@@ -8,7 +8,8 @@
 
 #define BL_PAUSES	32
 #define BL_QUEUES	8
-#define BL_LOOK		50		/* ns that a look at the clock takes */
+#define BL_FREE		1000		/* looks at the clock that take no time */
+#define BL_LOOK		50		/* ns that each one after them takes */
 #define BL_TRIP		1000		/* ns that a trip into the kernel takes */
 #define BL_LINE		4096
 #define BL_LOG		(1 << 18)
@@ -94,6 +95,7 @@ struct bl_state {
 	/* the clock, in ns; the TSC is said to run at 1 GHz, so in cycles too */
 	u64	now;
 	u64	base;		/* what it was when Linux began to count */
+	u32	glances;	/* how often Linux looked at it since the last event */
 	u64	timer;		/* when Linux's timer is due, 0 for never */
 	struct {
 		struct virtqueue *vq;
@@ -111,12 +113,13 @@ struct bl_state {
 	u64	stop;
 	u64	hash;
 	bool	hash_memory;
-	bool	learn;
+	u64	learn;		/* 0: no. Else find places, and look closely from then on */
+	u64	learnt;		/* and up to then; 0: to the end */
 
 	/* the order */
 	struct bl_pause	pauses[BL_PAUSES];
 	u32	npauses;
-	struct bl_trap	traps[BL_PAUSES];
+	struct bl_trap	traps[BL_PAUSES + 2];
 	u32	ntraps;
 	u64	pause_end;	/* when the next pause is over, 0 for never */
 	bool	stepping;	/* the task in user space comes back after one instruction */
@@ -162,6 +165,7 @@ static __always_inline void bl_note(enum bl_kind kind, u64 ip, u64 value, s16 nr
 {
 	struct bl_entry *e = &bl_log[bl.logged++ % BL_LOG];
 
+	bl.glances = 0;
 	e->time = bl.now - bl.began;
 	e->ip = ip;
 	e->value = value;
@@ -197,7 +201,13 @@ void bl_deliver(struct pt_regs *regs);
 
 /* halves.c */
 bool bl_first_half(struct pt_regs *regs);
-void bl_second_half(const struct pt_regs *regs);
+void bl_second_half(void);
+
+/* instructions.c */
+struct insn;
+bool bl_read_instruction(struct insn *insn, struct pt_regs *regs);
+unsigned long bl_after(struct insn *insn, struct pt_regs *regs);
+int bl_updates(struct insn *insn);
 
 /* order.c */
 void bl_order_begin(void);
@@ -205,6 +215,7 @@ void bl_order_begin(void);
 /* pauses.c */
 void bl_note_stack(struct bl_stack *stack, const struct pt_regs *regs);
 void bl_print_stack(const struct bl_stack *stack);
+bool bl_open_vdso(void);
 bool bl_arrives(struct bl_arrivals *last, const struct pt_regs *regs);
 bool bl_find_spot(struct bl_spot *spot, unsigned long ip);
 u64 bl_next_pause_end(void);
@@ -234,6 +245,7 @@ void bl_print_memory(u64 first, u64 last, u64 each);
 void bl_print_page(u64 pfn);
 
 /* wire.c */
+void bl_hush_wire(void);
 void bl_print(const char *fmt, ...) __printf(1, 2);
 void bl_write(const char *text, size_t len);
 char *bl_read_line(void);

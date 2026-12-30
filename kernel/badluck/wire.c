@@ -13,6 +13,12 @@
 #define PORT	0x3f8
 #define FIFO	16
 
+/* We ask, so the port need not ring. */
+void bl_hush_wire(void)
+{
+	outb(0, PORT + UART_IER);
+}
+
 void bl_write(const char *text, size_t len)
 {
 	size_t i;

@@ -1,5 +1,5 @@
 from badluck.hunt import Terrain, plan
-from badluck.wire import End, Place, Spot
+from badluck.wire import End, Lesson, Place, Spot
 
 PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
@@ -35,8 +35,8 @@ def test_what_lessons_teach() -> None:
     second = End("done", 0, 9, 9, 7_000_000, "1" * 16, "0" * 16, "")
     terrain = Terrain.of(
         [
-            (first, [place(fcntl, 3, 1), place(getpid, 9, 9, 0x50), place(memory, 2, 0, 0x60)]),
-            (second, [place(fcntl, 8, 4), place(memory, 5, 5, 0x30)]),
+            Lesson(first, (place(fcntl, 3, 1), place(getpid, 9, 9, 0x50), place(memory, 2, 0, 0x60)), 0, 5_000_000),
+            Lesson(second, (place(fcntl, 8, 4), place(memory, 5, 5, 0x30)), 0, 7_000_000),
         ]
     )
     assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000)

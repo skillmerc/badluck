@@ -37,9 +37,11 @@ class FakeConsole:
             yield virtax.Chunk(bytes=await self._out.get())
 
 
-def ask(answer: bytes, question: Callable[[Wire], Awaitable[T]], size: int = 7) -> tuple[T, bytes]:
+def ask(answer: bytes | list[bytes], question: Callable[[Wire], Awaitable[T]], size: int = 7) -> tuple[T, bytes]:
+    """What `question` makes of the machine's answers, and the first line that it asked."""
+
     async def main() -> tuple[T, bytes]:
-        console = FakeConsole([answer], size)
+        console = FakeConsole([answer] if isinstance(answer, bytes) else answer, size)
         return await question(Wire(console, patience=0.2)), console.asked[0]
 
     return asyncio.run(main())
@@ -47,8 +49,8 @@ def ask(answer: bytes, question: Callable[[Wire], Awaitable[T]], size: int = 7) 
 
 @pytest.mark.parametrize("size", [1, 7, 4096])
 def test_a_run_is_read_to_its_end(size: int) -> None:
-    end, asked = ask(RUN, lambda wire: wire.run(Future(3, 4), learn=True), size)
-    assert asked == b"run seed=3 rand=4 learn=1\n"
+    end, asked = ask(RUN, lambda wire: wire.run(Future(3, 4), memory=True), size)
+    assert asked == b"run seed=3 rand=4 mem=1\n"
     assert end == End("done", 1, 985, 1633, 29852824, "561fe4cbf01f3899", "00000000000000ff", "wal\nok, 110 sold")
     assert not end.good
     assert str(end) == "exit status 1: ok, 110 sold"
@@ -64,16 +66,19 @@ def test_a_run_that_is_stopped_on_its_way() -> None:
     assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/case/sqlite3", 0xB1B5C),))
 
 
-def test_places() -> None:
+@pytest.mark.parametrize(("learnt", "until", "times"), [(0, 29852824, 1), (11_000_000, 11_000_000, 29)])
+def test_a_lesson(learnt: int, until: int, times: int) -> None:
     answer = (
         b"@bl place 107.3 4b1b5c -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
-        b"@bl place 9.1 40 3 1 0 40 ? my prog\n@bl places end\n"
+        b"@bl place 9.1 40 3 1 0 40 ? my prog\n@bl places end learnt=%d\n" % learnt
     )
-    places, _ = ask(answer, lambda wire: wire.places())
-    assert places == [
-        Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3"),
-        Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog"),
-    ]
+    lesson, asked = ask([RUN, answer], lambda wire: wire.learn(Future(3, 4), 10_000_000))
+    assert asked == b"run seed=3 rand=4 learn=10000000\n"
+    memory = Place(107, 3, 0x4B1B5C, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3")
+    call = Place(9, 1, 0x40, 3, 1, 0, Spot("?", 0x40), "my prog")
+    assert lesson.places == (memory, call)
+    assert (lesson.end.nanos, lesson.since, lesson.until) == (29852824, 10_000_000, until)
+    assert (lesson.arrivals(memory), lesson.arrivals(call)) == (18 * times, 1), "what was not watched is estimated"
 
 
 def test_events() -> None:

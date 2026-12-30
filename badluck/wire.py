@@ -80,6 +80,22 @@ class Place:
 
 
 @dataclass(frozen=True, slots=True)
+class Lesson:
+    """What a run taught that was watched: where tasks met. Every access to memory was seen from `since` to `until`."""
+
+    end: End
+    places: tuple[Place, ...]
+    since: int
+    until: int
+
+    def arrivals(self, place: Place) -> int:
+        """How often the task came to one of the places. For memory in a long run that is an estimate."""
+        if place.call >= 0:
+            return place.seen
+        return min(1000, self.end.nanos // max(1, self.until - self.since)) * place.seen
+
+
+@dataclass(frozen=True, slots=True)
 class Event:
     number: int
     nanos: int
@@ -123,7 +139,7 @@ class Console(Protocol):
 
 
 class Wire:
-    def __init__(self, console: Console, patience: float = 60.0) -> None:
+    def __init__(self, console: Console, patience: float = 300.0) -> None:
         self._console = console
         self._chunks = console.__aiter__()
         self._patience = patience
@@ -137,9 +153,16 @@ class Wire:
         if not lines[-1].startswith("@bl point"):
             raise Silent("the machine did not get to its point:\n" + "\n".join(lines[-20:]))
 
-    async def run(self, future: Future, *, learn: bool = False, memory: bool = False) -> End:
+    async def run(self, future: Future, *, memory: bool = False) -> End:
         """Let the machine live this future to its end."""
-        return self._end(await self._ask(f"run {future}" + " learn=1" * learn + " mem=1" * memory, "@bl end "))
+        return self._end(await self._ask(f"run {future}" + " mem=1" * memory, "@bl end "))
+
+    async def learn(self, future: Future, since: int = 0) -> Lesson:
+        """The same, and see where tasks meet. That takes a while longer, but none of the machine's own time."""
+        end = self._end(await self._ask(f"run {future} learn={max(1, since)}", "@bl end "))
+        lines = await self._ask("places", "@bl places end")
+        places = tuple(_place(line) for line in lines if line.startswith("@bl place "))
+        return Lesson(end, places, since, int(lines[-1].rpartition("learnt=")[2]) or end.nanos)
 
     async def run_to(self, future: Future, exits: int) -> Moment:
         """Live a future up to the moment where the kernel is left for the `exits`-th time, and stand still there.
@@ -150,24 +173,12 @@ class Wire:
         event, nanos, pid, call, program = (word.partition("=")[2] for word in lines[first].split(" ", 6)[2:])
         return Moment(int(event), int(nanos), int(pid), int(call), program, _stack(lines[first + 1 : -1]))
 
-    async def places(self) -> list[Place]:
-        """After a run with learn: where tasks met."""
-        found = []
-        for words in await self._list("places", "place", 8):
-            task, address, call, seen, contested, offset, file, program = words
-            pid, _, execs = task.partition(".")
-            spot = Spot(file, int(offset, 16))
-            numbers = (int(pid), int(execs), int(address, 16), int(call), int(seen), int(contested))
-            found.append(Place(*numbers, spot, program))
-        return found
-
     async def events(self, first: int = 0, until: int | None = None) -> list[Event]:
         """After a run: what happened, from event number `first` to the time `until`, or to the end."""
         found: list[Event] = []
         while True:
-            lines = await self._list(f"log {first + len(found)} {_AT_A_TIME}", "log", 8)
-            for number, nanos, kind, pid, call, address, _value, program in lines:
-                found.append(Event(int(number), int(nanos), kind, int(pid), int(call), int(address, 16), program))
+            lines = (await self._ask(f"log {first + len(found)} {_AT_A_TIME}", "@bl log end"))[:-1]
+            found += map(_event, lines)
             if len(lines) < _AT_A_TIME or (until is not None and found[-1].nanos > until):
                 return found
 
@@ -190,12 +201,6 @@ class Wire:
         text = "\n".join(lines[begins + 1 : -1]).strip()
         numbers = (int(end["exits"]), int(end["events"]), int(end["time"]))
         return End(end["why"], int(end["status"]), *numbers, end["trace"], end["memory"], text)
-
-    async def _list(self, question: str, kind: str, words: int) -> list[list[str]]:
-        lines = await self._ask(question, f"@bl {question.partition(' ')[0]} end")
-        return [
-            line.split(" ", words + 1)[2:] for line in lines if line.startswith(f"@bl {kind} ") and line != lines[-1]
-        ]
 
     async def _ask(self, question: str, last: str) -> list[str]:
         await self._console.send(virtax.Chunk(bytes=question.encode() + b"\n"))
@@ -221,6 +226,18 @@ class Wire:
             self._rest += (await anext(self._chunks)).bytes
         line, _, self._rest = self._rest.partition(b"\n")
         return line.decode(errors="replace").rstrip("\r")
+
+
+def _place(line: str) -> Place:
+    task, address, call, seen, contested, offset, file, program = line.split(" ", 9)[2:]
+    pid, _, execs = task.partition(".")
+    numbers = (int(pid), int(execs), int(address, 16), int(call), int(seen), int(contested))
+    return Place(*numbers, Spot(file, int(offset, 16)), program)
+
+
+def _event(line: str) -> Event:
+    number, nanos, kind, pid, call, address, _value, program = line.split(" ", 9)[2:]
+    return Event(int(number), int(nanos), kind, int(pid), int(call), int(address, 16), program)
 
 
 def _stack(lines: Sequence[str]) -> tuple[Spot, ...]:

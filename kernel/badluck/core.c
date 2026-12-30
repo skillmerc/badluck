@@ -47,7 +47,7 @@ struct bl_entry bl_log[BL_LOG] __aligned(PAGE_SIZE);
 /* What the processor itself has to know. A clone may have lost it. */
 static void hold_processor(void)
 {
-	bl_mask(BL_NONE);
+	bl_hush_wire();
 	bl_begin_to_look();
 	cr4_set_bits_irqsoff(X86_CR4_TSD);
 	wrmsrq_safe(MSR_MISC_FEATURES_ENABLES, MSR_MISC_FEATURES_ENABLES_CPUID_FAULT);
@@ -75,7 +75,7 @@ static void set_defaults(void)
 	bl.logged = 0;
 	bl.looked = 0;
 	bl.hash_memory = false;
-	bl.learn = false;
+	bl.learn = 0;
 }
 
 /* From now on another future. */
@@ -115,7 +115,7 @@ static int read_pauses(char *text)
 	return 0;
 }
 
-/* seed=1 rand=2 pauses=... stop=<exits> limit=<virtual ms> mem=1 learn=1 */
+/* seed=1 rand=2 pauses=... stop=<exits> limit=<virtual ms> mem=1 learn=<virtual ns> */
 static int read_future(char *text, u64 *rand)
 {
 	char *word;
@@ -267,6 +267,8 @@ static long begin(void)
 		return -EBUSY;
 	if (!bl_processor_will_do())
 		return -ENODEV;
+	if (!bl_open_vdso())
+		return -ENOMEM;
 	msleep(100);			/* let the disk finish what it has */
 	if (ktime_get_ns() > FIRST_MOMENT)
 		return -ETIME;

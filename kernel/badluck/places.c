@@ -4,8 +4,8 @@
  *
  * What one task does to another goes through a system call or through memory
  * that both can reach. Only there can an order matter, and a program has few
- * such places: some dozens of addresses, however long it runs. A run with
- * learn=1 finds them. It counts each return from a system call, and each
+ * such places: some dozens of addresses, however long it runs. A run that is
+ * to learn finds them. It counts each return from a system call, and each
  * access to such memory, which watch.c tells it of.
  */
 #include <linux/hash.h>
@@ -127,5 +127,5 @@ void bl_print_places(void)
 				 place->ip, place->nr, place->seen, place->contested,
 				 place->spot.offset, place->spot.file, place->comm);
 	}
-	bl_print("@bl places end\n");
+	bl_print("@bl places end learnt=%llu\n", bl.learnt);
 }

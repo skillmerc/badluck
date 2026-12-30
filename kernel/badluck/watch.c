@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Memory that more than one task can reach, in a run with learn=1.
+ * Memory that more than one task can reach, in a run that is to learn.
  *
  * It is kept closed to user space, so that every access to it faults and is
  * counted (places.c). Then the page is opened for this one instruction. That
  * is slow, and most memory of a program with threads only ever serves one of
  * them. So a page that one task came to many times in a row stays open, until
- * another task runs.
+ * another task runs. And only so many accesses are watched closely, from a
+ * moment on that the host names (learn=<ns>). Before and after it a page stays
+ * open at once: then we only see who comes to it first.
  *
  * None of this is an event or takes any of the machine's time: a run has the
- * same trace with learn=1 and without.
+ * same trace with it and without.
  */
 #include <linux/mm.h>
 #include <linux/pgtable.h>
@@ -18,9 +20,8 @@
 #include <asm/tlbflush.h>
 #include "internal.h"
 
-#define THOROUGH	(1 << 20)	/* so many accesses are watched closely */
-#define MANY		(1 << 12)	/* times in a row, as long as that lasts, */
-#define SOME		(1 << 6)	/* and after it */
+#define CLOSELY		(1 << 20)	/* so many accesses are watched closely */
+#define MANY		(1 << 12)	/* times in a row */
 
 /* Who came to a page last, and how many times in a row. */
 static struct bl_guest {
@@ -35,7 +36,7 @@ static struct {
 	unsigned long pages[1 << 12];
 } kept;
 
-static u64 accesses;
+static u32 watched;	/* closely */
 
 /*
  * All threads of a process can reach what it can write. Code is left out: it
@@ -80,6 +81,13 @@ static pte_t *page_at(struct mm_struct *mm, unsigned long address)
 	return bl_next_page(mm, &address, address + 1);
 }
 
+/* The same for a page of the running task, that its processor may remember. */
+static void set_open_now(unsigned long address, bool open)
+{
+	set_open(page_at(current->mm, address), open);
+	flush_tlb_one_user(address);
+}
+
 static void close_memory(struct mm_struct *mm)
 {
 	struct vm_area_struct *vma;
@@ -105,7 +113,8 @@ void bl_watch(void)
 
 	bl_forget_places();
 	memset(guests, 0, sizeof(guests));
-	accesses = 0;
+	watched = 0;
+	bl.learnt = 0;
 	for_each_process(p)
 		if (p->mm)
 			close_memory(p->mm);
@@ -144,9 +153,13 @@ static bool may_stay(u64 pfn)
 {
 	struct bl_guest *last = &guests[pfn % ARRAY_SIZE(guests)];
 
+	if (bl.learnt || bl.now - bl.began < bl.learn)
+		return true;
+	if (++watched == CLOSELY)
+		bl.learnt = bl.now - bl.began;
 	if (last->pid != current->pid)
 		*last = (struct bl_guest){ .pid = current->pid };
-	return ++last->times > (++accesses < THOROUGH ? MANY : SOME);
+	return ++last->times > MANY;
 }
 
 /* Until the running task is done with its next instruction. */
@@ -157,7 +170,7 @@ static void open_once(unsigned long address)
 	unsigned long *slot = &me->open[me->opened++ % ARRAY_SIZE(me->open)];
 
 	if (*slot)
-		set_open(page_at(current->mm, *slot), false);
+		set_open_now(*slot, false);
 	*slot = address & PAGE_MASK;
 }
 
@@ -194,8 +207,7 @@ bool bl_was_closed(struct pt_regs *regs, unsigned long address, bool writes)
 			bl_step(regs);
 		}
 	}
-	set_open(pte, true);
-	flush_tlb_local();
+	set_open_now(address, true);
 	return true;
 }
 
@@ -209,9 +221,8 @@ void bl_close_again(void)
 		return;
 	for (i = 0; i < ARRAY_SIZE(me->open); i++) {
 		if (me->open[i])
-			set_open(page_at(current->mm, me->open[i]), false);
+			set_open_now(me->open[i], false);
 		me->open[i] = 0;
 	}
 	me->opened = 0;
-	flush_tlb_local();
 }

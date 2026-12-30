@@ -1,9 +1,9 @@
 """Look for a future in which the case fails.
 
-Trying random orders at every instruction would take for ever. Two things make it short. Programs affect each other
-only in system calls and in shared memory, so a first few runs learn the addresses where that happens (the kernel side
-is kernel/badluck/places.c). And most bugs of this kind need one or two unlucky pauses, not a wild order. So a future
-is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses.
+Trying random orders at every instruction would take for ever. Two things make it short. Tasks affect each other only
+in system calls and in memory that both can reach, so a first few runs learn the addresses where that happens (the
+kernel side is kernel/badluck/places.c). And most bugs of this kind need one or two unlucky pauses, not a wild order.
+So a future is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses.
 
 Everything follows from the number of the future: future 723 of a case is the same on every machine.
 """
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import AsyncGenerator, Iterable
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 
@@ -22,7 +22,7 @@ from .calls import PRIVATE
 from .future import Future, Pause
 from .lab import Lab
 from .pool import at_a_time
-from .wire import End, Place, Wire
+from .wire import End, Lesson, Place, Wire
 
 _LESSONS = 8  # the first futures have no pauses and learn where to put some
 _MOST_PAUSES = 6
@@ -45,17 +45,15 @@ class Terrain:
         return [kind for kind in (memory, calls) if kind]
 
     @classmethod
-    def of(cls, lessons: Iterable[tuple[End, list[Place]]]) -> Terrain:
+    def of(cls, lessons: Sequence[Lesson]) -> Terrain:
         known: dict[tuple[int, int, int], Place] = {}
-        nanos = 0
-        for end, places in lessons:
-            nanos = max(nanos, end.nanos)
-            for place in places:
+        for lesson in lessons:
+            for place in lesson.places:
                 if place.contested and place.call not in PRIVATE:
                     key = (place.pid, place.execs, place.address)
                     before = known.get(key, place)
-                    known[key] = replace(before, seen=max(before.seen, place.seen))
-        return cls(tuple(known[key] for key in sorted(known)), nanos)
+                    known[key] = replace(before, seen=max(before.seen, lesson.arrivals(place)))
+        return cls(tuple(known[key] for key in sorted(known)), max(lesson.end.nanos for lesson in lessons))
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,35 +94,33 @@ class Hunt:
         self._point = point
         self._workers = workers
         self._begun = 0.0
-        self._lessons: list[tuple[End, list[Place]]] = []
+        self._lessons: list[Lesson] = []
 
     async def go(self, *, seconds: float, most: int) -> AsyncGenerator[Found]:
         """Tell each future that fails as soon as it does. Ends after `seconds`, or when `most` futures were lived."""
         self._begun = time.monotonic()
-        lessons = range(min(_LESSONS, most))
         in_time = (number for number in range(_LESSONS, most) if self._clock() < seconds)
-        async with aclosing(at_a_time(self._workers, map(self._live, lessons))) as ends:
-            async for found in ends:
-                if found:
-                    yield found
-        self.terrain = Terrain.of(self._lessons)
-        async with aclosing(at_a_time(self._workers, map(self._live, in_time))) as ends:
-            async for found in ends:
-                if found:
-                    yield found
+        for numbers in (range(min(1, most)), range(1, min(_LESSONS, most)), in_time):
+            async with aclosing(at_a_time(self._workers, map(self._live, numbers))) as ends:
+                async for found in ends:
+                    if found:
+                        yield found
+            self.terrain = Terrain.of(self._lessons)
+
+    async def _learn(self, wire: Wire, number: int) -> End:
+        """The first lesson shows how much of a run can be watched. If that is not all, the others watch other parts."""
+        since = 0
+        if self._lessons and (missing := self._lessons[0].end.nanos - self._lessons[0].until):
+            since = self._lessons[0].until + missing * (number - 1) // (_LESSONS - 1)
+        lesson = await wire.learn(plan(number, self.terrain), since)
+        self._lessons.append(lesson)
+        return lesson.end
 
     async def _live(self, number: int) -> Found | None:
         future = plan(number, self.terrain)
-
-        async def learn(wire: Wire) -> End:
-            end = await wire.run(future, learn=True)
-            self._lessons.append((end, await wire.places()))
-            return end
-
-        async def live(wire: Wire) -> End:
-            return await wire.run(future)
-
-        end = await self._lab.with_clone(self._point, learn if number < _LESSONS else live)
+        end = await self._lab.with_clone(
+            self._point, lambda wire: self._learn(wire, number) if number < _LESSONS else wire.run(future)
+        )
         self.lived += 1
         self.seconds = self._clock()
         if end.good:

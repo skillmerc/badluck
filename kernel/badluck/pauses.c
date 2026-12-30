@@ -23,26 +23,64 @@
 #include <linux/ptrace.h>
 #include <linux/sched/task_stack.h>
 #include <linux/uaccess.h>
+#include <linux/vmalloc.h>
+#include <asm/insn.h>
 #include <asm/pgtable.h>
 #include <asm/sync_core.h>
 #include <asm/text-patching.h>
+#include <asm/vdso.h>
 #include "internal.h"
+
+/* The vDSO is code of programs, but one of the kernel's constants too. This is a view of it that can be written to. */
+static u8 *vdso;
+
+bool bl_open_vdso(void)
+{
+	struct page *pages[8];
+	int i, n = PFN_DOWN(vdso_image_64.size);
+
+	if (WARN_ON(n > ARRAY_SIZE(pages)))
+		return false;
+	for (i = 0; i < n; i++)
+		pages[i] = phys_to_page(__pa_symbol(vdso_image_64.data) + PFN_PHYS(i));
+	vdso = vmap(pages, n, VM_MAP, PAGE_KERNEL);
+	return vdso;
+}
+
+/* Where can the code at this address of the running program be changed? NULL: it is not in memory. */
+static u8 *code_at(unsigned long ip)
+{
+	unsigned int level;
+	pte_t *pte = lookup_address_in_pgd(pgd_offset(current->mm, ip), ip, &level);
+	u64 address, in_vdso;
+
+	if (!pte || !pte_present(*pte))
+		return NULL;
+	address = PFN_PHYS(pte_pfn(*pte)) + (ip & ~page_level_mask(level));
+	in_vdso = address - __pa_symbol(vdso_image_64.data);
+	return in_vdso < vdso_image_64.size ? vdso + in_vdso : phys_to_virt(address);
+}
 
 static void set_trap(unsigned long ip)
 {
 	struct bl_trap *trap = &bl.traps[bl.ntraps];
-	unsigned int level;
-	pte_t *pte = lookup_address_in_pgd(pgd_offset(current->mm, ip), ip, &level);
 
 	/* code that is not mapped yet: the task faults first, then we are back */
-	if (!pte || !pte_present(*pte))
+	trap->code = code_at(ip);
+	if (!trap->code)
 		return;
-	trap->code = phys_to_virt(PFN_PHYS(pte_pfn(*pte)) + (ip & ~page_level_mask(level)));
 	trap->was = *trap->code;
 	if (trap->was == INT3_INSN_OPCODE)
 		return;
 	*trap->code = INT3_INSN_OPCODE;
 	bl.ntraps++;
+}
+
+static void step_done(void)
+{
+	current->bl.steps = false;
+	current->bl.half.size = 0;
+	bl_close_again();
 }
 
 static bool is_for_me(const struct bl_pause *pause)
@@ -53,17 +91,20 @@ static bool is_for_me(const struct bl_pause *pause)
 /* The very last step before user space. */
 void bl_arm(void)
 {
+	struct pt_regs *regs = current_pt_regs();
 	struct bl_task *me = &current->bl;
 	int i;
 
 	bl_change_guest();
+	if (me->steps && regs->ip != me->step_from)
+		step_done();		/* a system call, or a signal sent it elsewhere */
 	if (me->half.size)
-		bl_second_half(current_pt_regs());
-	if (me->steps && me->wait_at) {
-		set_trap(me->wait_at);
-	} else if (me->steps || bl.followed == current) {
-		current_pt_regs()->flags |= X86_EFLAGS_TF;
+		bl_second_half();
+	if (bl.followed == current || (me->steps && !me->step_to)) {
+		regs->flags |= X86_EFLAGS_TF;
 		bl.stepping = true;
+	} else if (me->steps) {
+		set_trap(me->step_to);
 	}
 	if (!me->steps) {
 		for (i = 0; i < bl.npauses; i++)
@@ -94,31 +135,6 @@ void bl_disarm(void)
 }
 
 /*
- * A string instruction with a repeat prefix can be stopped after every round,
- * which takes long. Where does the instruction after it begin? 0: this is none.
- */
-static unsigned long after_string(struct pt_regs *regs)
-{
-	bool repeats = false;
-	u8 code[4];
-	int i;
-
-	if (copy_from_user_nofault(code, (void __user *)regs->ip, sizeof(code)))
-		return 0;
-	for (i = 0; i < sizeof(code); i++) {
-		if (code[i] == 0xf2 || code[i] == 0xf3)
-			repeats = true;
-		else if (code[i] != 0x66 && (code[i] & 0xf0) != 0x40)
-			break;
-	}
-	if (!repeats || i == sizeof(code))
-		return 0;
-	if ((code[i] >= 0xa4 && code[i] <= 0xa7) || (code[i] >= 0xaa && code[i] <= 0xaf))
-		return regs->ip + i + 1;
-	return 0;
-}
-
-/*
  * A task has come to an address. Does it count as an arrival? A program that
  * waits comes by again and again, and how often is up to the real world. So
  * it does not count if it was there with the same registers since the last
@@ -136,23 +152,25 @@ bool bl_arrives(struct bl_arrivals *last, const struct pt_regs *regs)
 	return true;
 }
 
-/* Let the running task do the one instruction that it is at, and come back. */
+/*
+ * Let the running task do the one instruction that it is at, and come back.
+ *
+ * The processor can stop after an instruction by itself, but the hypervisor
+ * wants to know of each such stop. In a nested machine that takes 50 us, and a
+ * trap at the next instruction takes one.
+ */
 void bl_step(struct pt_regs *regs)
 {
 	struct bl_task *me = &current->bl;
+	struct insn insn;
 
 	if (me->steps)
 		return;
 	me->steps = true;
-	me->wait_at = after_string(regs);
-}
-
-static void step_done(void)
-{
-	current->bl.steps = false;
-	current->bl.wait_at = 0;
-	current->bl.half.size = 0;
-	bl_close_again();
+	me->step_from = regs->ip;
+	me->step_to = 0;
+	if (bl_read_instruction(&insn, regs))
+		me->step_to = bl_after(&insn, regs);
 }
 
 /* An address as the host can look it up: a file and an offset in it. */
@@ -258,7 +276,7 @@ bool bl_trapped(struct pt_regs *regs)
 	bool ours = false, again = false;
 	int i;
 
-	if (me->steps && me->wait_at == ip) {
+	if (me->steps && me->step_to == ip) {
 		step_done();
 		ours = true;
 	}

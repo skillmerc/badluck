@@ -19,7 +19,6 @@ struct bl_half {
 	u32	size;		/* 0: none */
 	u8	read[8];	/* the bytes of memory that it works with */
 	void __user *address;	/* where they are */
-	unsigned long ip;
 };
 
 /* What badluck knows of a task, part of task_struct. */
@@ -27,7 +26,8 @@ struct bl_task {
 	u32	prio;		/* the runnable task with the highest runs */
 	bool	quiet;		/* this way out follows a trap of ours and is no event */
 	bool	steps;		/* it does a single instruction and comes back */
-	unsigned long wait_at;	/* where that ends; 0: the processor will stop */
+	unsigned long step_from; /* where that is */
+	unsigned long step_to;	/* where the next one is; 0: the processor has to tell */
 	u32	opened;		/* pages opened for that instruction */
 	unsigned long open[4];	/* the last of them */
 	struct bl_half half;

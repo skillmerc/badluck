@@ -22,15 +22,19 @@
 #include <linux/log2.h>
 #include <linux/ptrace.h>
 #include <linux/sched/signal.h>
+#include <linux/sizes.h>
+#include <linux/string.h>
 #include <asm/apic.h>
 #include <asm/hardirq.h>
 #include <asm/irq.h>
 #include <asm/irq_vectors.h>
+#include <asm/processor.h>
 #include "internal.h"
 
 #define A_WHILE		12500000	/* 0.2 s, in ticks of the local APIC's timer */
 #define NOT_YET		(1 << 27)	/* less than 0.1 s, in real ticks of the TSC */
 #define ENOUGH		(1 << 14)	/* steps after which a program is just busy */
+#define FOR_EVER	(1 << 7)	/* looks after which we do not wait for it: 25 s */
 #define FLAGS		(X86_EFLAGS_CF | X86_EFLAGS_PF | X86_EFLAGS_AF | X86_EFLAGS_ZF | \
 			 X86_EFLAGS_SF | X86_EFLAGS_DF | X86_EFLAGS_OF)
 
@@ -84,16 +88,52 @@ static void look(void)
 	this_cpu_dec(irq_stat.x86_platform_ipis);
 	apic_write(APIC_TMICT, A_WHILE);
 	me->quiet = true;
-	if (bl.followed || me->steps || !is_power_of_2(++bl.looks))
+	if (bl.followed || me->steps)
+		return;
+	if (++bl.looks == FOR_EVER)
+		bl_end("busy for ever", -1, NULL, 0);
+	if (!is_power_of_2(bl.looks))
 		return;
 	bl.followed = current;
 	bl.found = false;
 	bl.path = (struct bl_circle){ };
 }
 
+static void look_away(void)
+{
+	this_cpu_dec(irq_stat.x86_platform_ipis);
+}
+
+/* Which interrupts came shall not be seen, not even in what is left on the stacks. */
+static noinline void sweep(void)
+{
+	u8 below[SZ_1K];
+
+	memzero_explicit(below, sizeof(below));
+	memset((void *)__this_cpu_read(hardirq_stack_ptr) + 8 - IRQ_STACK_SIZE, 0, IRQ_STACK_SIZE);
+}
+
+/*
+ * A host rings for every device when it wakes a machine, and that waits behind
+ * the mask. An AMD processor leaves the machine each time that the mask moves
+ * while something waits, which is twice per system call. So let it in once.
+ * Nobody listens: see common_interrupt().
+ */
+static void let_it_ring(void)
+{
+	x86_platform_ipi_callback = look_away;
+	preempt_count_add(SOFTIRQ_DISABLE_OFFSET);
+	bl_mask(0);
+	asm volatile("sti; nop; cli" : : : "memory");
+	bl_mask(BL_NONE);
+	preempt_count_sub(SOFTIRQ_DISABLE_OFFSET);
+	sweep();
+}
+
 /* The interrupt's timer. Linux had it for its own clock, which is ours now. */
 void bl_begin_to_look(void)
 {
+	let_it_ring();
 	x86_platform_ipi_callback = look;
 	apic_write(APIC_TDCR, APIC_TDR_DIV_16);
 	apic_write(APIC_LVTT, X86_PLATFORM_IPI_VECTOR);
