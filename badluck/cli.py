@@ -22,7 +22,7 @@ from .kernel import boot_disk
 from .lab import Lab
 from .pool import at_a_time
 from .shrink import shrink
-from .wire import End
+from .wire import End, Gone, Silent
 
 _FAILS, _DIFFERS = 1, 2
 _NEWS_EVERY = 10.0
@@ -191,7 +191,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return int(asyncio.run(args.run(args)))
-    except (RuntimeError, ValueError, virtax.VirtaxError) as error:
+    except (RuntimeError, ValueError, Gone, Silent, virtax.VirtaxError) as error:
         print(f"badluck: {error}", file=sys.stderr)
         return 3
     except KeyboardInterrupt:

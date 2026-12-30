@@ -5,6 +5,7 @@ __pycache__/
 dev/
 dist/
 examples/glibc-lost-wakeup/pool
+examples/postgres-serializable/postgres/
 examples/sqlite-wal-reset/sqlite3
 tests/e2e/cases/spin/spin
 tests/e2e/cases/threads/threads

@@ -8,4 +8,6 @@ What `badluck` and its examples fetch. GitHub's machines made it from this tag, 
 - `pool-2.40` and `pool-2.41`: [`pool.c`](https://github.com/skillmerc/badluck/blob/main/examples/glibc-lost-wakeup/pool.c)
   with glibc's own source, built by
   [`examples/glibc-lost-wakeup/build`](https://github.com/skillmerc/badluck/blob/main/examples/glibc-lost-wakeup/build).
+- `postgres-18.4.tar.gz` and `postgres-18.6.tar.gz`: Postgres' own source, built by
+  [`examples/postgres-serializable/build`](https://github.com/skillmerc/badluck/blob/main/examples/postgres-serializable/build).
 - The sources of Linux and BusyBox, which are under the GPL, version 2, and of glibc, which is under the LGPL, version 2.1.

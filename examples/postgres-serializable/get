@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fetch the Postgres that our CI made with ./build. A future names places in a program by their addresses, so the
+# README's future needs the very same files. Usage: get [version], 18.4 (has the bug) or 18.6 (has the fix)
+set -euo pipefail
+cd "$(dirname "$0")"
+name=postgres-${1:-18.4}.tar.gz
+curl -fsSL -o "$name" "https://github.com/skillmerc/badluck/releases/download/kernel-3/$name"
+grep " $name\$" postgres.sha256 | sha256sum -c -
+rm -rf postgres && tar -xzf "$name" && rm "$name"

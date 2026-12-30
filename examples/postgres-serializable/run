@@ -1,0 +1,38 @@
+#!/bin/sh
+# Two clerks write invoices into one Postgres. Each looks for the highest number and takes the next. That is only right
+# if nobody else does so at the same time. So both use SERIALIZABLE transactions, and Postgres promises: it comes out as
+# if one had waited for the other, or else one of them gets an error. No number is ever there twice.
+export PATH="$PWD/postgres/bin:$PATH" LD_LIBRARY_PATH="$PWD/postgres/lib" PGHOST="$PWD" PGUSER=postgres
+
+not_root() { "$@"; }
+if [ "$(id -u)" = 0 ]; then
+  chown nobody .
+  not_root() { setpriv --reuid=nobody --regid=nogroup --clear-groups "$@"; }
+fi
+not_root initdb --pgdata=data --username=postgres --auth=trust --no-sync > /dev/null
+not_root postgres -D data -k "$PWD" -c listen_addresses= > log 2>&1 &
+until psql -c "SELECT 1" > /dev/null 2>&1; do sleep 0.1; done
+psql -q -c "CREATE TABLE invoice (number int)" -c "CREATE INDEX ON invoice (number)"
+
+# Both clerks have looked at the empty book ...
+mkfifo to_one to_two
+psql -q < to_one > one 2>&1 & first=$!
+psql -q < to_two > two 2>&1 & second=$!
+exec 3> to_one 4> to_two
+last="SELECT number FROM invoice ORDER BY number DESC LIMIT 1"
+for clerk in 3 4; do echo "$last;" >&$clerk; done
+until [ -s one ] && [ -s two ]; do sleep 0.01; done
+
+# ... and virtax takes a point of the machine. In every future each of them writes one invoice.
+point
+for clerk in 3 4; do
+  echo "BEGIN ISOLATION LEVEL SERIALIZABLE;
+    INSERT INTO invoice SELECT 1 + coalesce(($last), 0);
+    COMMIT;" >&$clerk
+done
+exec 3>&- 4>&-
+wait $first $second
+numbers=$(psql -Atc "SELECT string_agg(number::text, ' and ') FROM invoice")
+echo "invoice $numbers"
+kill -QUIT "$(head -n 1 data/postmaster.pid)"
+[ "$numbers" != "1 and 1" ]

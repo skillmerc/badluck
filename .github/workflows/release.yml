@@ -32,6 +32,11 @@ jobs:
             mv examples/glibc-lost-wakeup/pool "files/pool-$version"
             mv "/tmp/glibc-$version.tar.xz" files
           done
+          for version in 18.4 18.6; do
+            examples/postgres-serializable/build "$version"
+            tar -C examples/postgres-serializable --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -c postgres |
+              gzip -n > "files/postgres-$version.tar.gz"
+          done
       - run: kernel/sources.sh files
       - run: cd files && sha256sum -- * | tee SHA256SUMS
       - run: gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "$TAG" --notes-file kernel/RELEASE.md

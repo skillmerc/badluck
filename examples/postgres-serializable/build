@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Postgres from its release's own source, with debug information, and of all its files only those that the case needs.
+# Takes three minutes on four processors.
+# Usage: build [version]. 18.4 is the last release with the bug, 18.6 the first without.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+version=${1:-18.4}
+name=postgresql-$version
+[ -f "/tmp/$name.tar.bz2" ] || curl -fsSL -o "/tmp/$name.tar.bz2" "https://ftp.postgresql.org/pub/source/v$version/$name.tar.bz2"
+rm -rf "/tmp/$name" && tar -xjf "/tmp/$name.tar.bz2" -C /tmp
+cd "/tmp/$name"
+# "-g" and the frame pointer are for "explain".
+{ ./configure --prefix=/postgres --without-icu --without-readline --without-zlib \
+  CFLAGS="-O2 -g -gz -fno-omit-frame-pointer -ffile-prefix-map=$PWD=." &&
+  make -s -j"$(nproc)" && make -s install DESTDIR="$PWD/all"; } > log 2>&1 || { tail -n 30 log; exit 1; }
+cd all/postgres
+strip bin/initdb bin/psql lib/libpq.so.5 lib/plpgsql.so lib/dict_snowball.so
+rm -rf "$here/postgres" && mkdir "$here/postgres"
+cp -R --parents bin/{postgres,initdb,psql} lib/{libpq.so.5*,plpgsql.so,dict_snowball.so} share "$here/postgres"
+cp "/tmp/$name/COPYRIGHT" "$here/postgres"
+LD_LIBRARY_PATH=$here/postgres/lib "$here/postgres/bin/postgres" --version
