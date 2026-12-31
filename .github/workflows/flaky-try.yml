@@ -1,0 +1,15 @@
+# Three Go tests that are wrong in three ways, 1,000 runs of each in four settings. The files are in docs/flaky.
+name: three flaky tests, four settings
+on: { push: { branches: [flaky-try] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: the table
+        run: cd docs/flaky && bash try.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: every command of the guide
+        continue-on-error: true # the table above counts, whatever happens here
+        run: cd docs/flaky && bash commands.sh
