@@ -127,7 +127,7 @@ difference from the project's CI that we know of.
 - The last line that `run` prints says which failure it was, because badluck prints that line.
 - `badluck hunt` gets `--minutes 60`, for the hour, and `--all`: it goes on after the first failure, because that one
   may have another message than the issue.
-- `BADLUCK_KERNEL` names the kernel that this repository builds, because no release has it yet.
+- `BADLUCK_KERNEL` names the kernel that this repository builds, because no release had it then.
 - badluck's machine has one processor, the machines of the projects' CI have more. Java and Go are told that they have
   4, see below.
 - In the project's CI other tests ran before it or beside it. Here the test is alone, and the project's files are there

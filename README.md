@@ -4,10 +4,10 @@
 moment in which it fails, and gives it to you as one line of text. That line brings the same failure back as often as
 you like, on AMD and on Intel.
 
-Such a failure needs bad luck: a task loses the processor at one certain instruction, for just long enough. So badluck
-boots one Linux machine with your test in it, and lets it live many futures. In each of them other tasks are held back,
-at other places. It is built on [virtax](https://github.com/boxd-sh/virtax): one point of a running machine, and a clone
-of it for every future. Your program is not changed.
+Often such a failure needs bad luck: a task loses the processor at one certain instruction, for just long enough. So
+badluck boots one Linux machine with your test in it, and lets it live many futures. In each of them other tasks are
+held back, at other places. It is built on [virtax](https://github.com/boxd-sh/virtax): one point of a running machine,
+and a clone of it for every future. Your program is not changed.
 
 In a workflow it needs no server and no key:
 
@@ -101,9 +101,11 @@ The workflow at the top of this page hunts in it. If the job fails, badluck has 
 summary page of the run says which, and there is the line.
 
 **Give it an hour, and then some.** badluck stops at the first failure. Then it makes the line as short as it can, lives
-it 100 times and explains it. That took about 20 minutes for the test of Ardia and about 35 for the one of Pulsar. For
-the one of gbrain the first of these three steps was not done after 18 minutes, when our job ended. GitHub ends a job
-after six hours if you do not say otherwise, so there is room for it.
+it 100 times and explains it. That took about 20 minutes for the test of Ardia and about 35 for the one of Pulsar. The
+one of gbrain is slower, an hour gave it 323 futures. There the short line was not ready after 18 minutes, when our
+script stopped it, and a full explanation of the first line was not ready after almost two hours in a job of its own.
+GitHub ends a job after six hours if you do not say otherwise. The log shows the first line as soon as something fails,
+so you have that one in any case.
 
 And these are the commands:
 
