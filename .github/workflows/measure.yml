@@ -1,80 +1,81 @@
-# The numbers in the README come from a run of this.
+# The numbers in the README come from runs of this. It is started by hand, one part at a time. Never more than four
+# machines work at once, and none for longer than two hours.
 name: measure
+run-name: measure, ${{ inputs.part }}
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: What to measure. "loops" is the only part without badluck
+        type: choice
+        options: [sqlite, examples, boots, timings, loops]
+        required: true
 permissions:
   contents: read
+concurrency:
+  group: measure  # a second run waits for the first
 
 jobs:
   kernel:
+    if: inputs.part != 'loops'
     uses: ./.github/workflows/kernel.yml
 
-  hunt:
-    name: badluck, ${{ matrix.example }} with ${{ matrix.version }}
+  sqlite:
+    name: badluck, SQLite 3.51.2, from future ${{ matrix.start }} on
+    if: inputs.part == 'sqlite'
     needs: kernel
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        # of each program the last release with the bug, and the first without it. Ubuntu 26.04 has two of the other
-        # programs, by uutils with the bug and by GNU without
-        include:
-          - { example: sqlite-wal-reset, version: 3.51.2, bug: true }
-          - { example: sqlite-wal-reset, version: 3.51.3, bug: false }
-          - { example: postgres-serializable, version: "18.4", bug: true }
-          - { example: postgres-serializable, version: "18.6", bug: false }
-          - { example: glibc-lost-wakeup, version: "2.40", bug: true }
-          - { example: glibc-lost-wakeup, version: "2.41", bug: false }
-          - { example: mkdir-lock, version: uutils, bug: true }
-          - { example: mkdir-lock, version: GNU, bug: false }
-          - { example: parallel-install, version: uutils, bug: true }
-          - { example: parallel-install, version: GNU, bug: false }
-    env:
-      CASE: examples/${{ matrix.example }}
+        start: [0, 1000000]
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/badluck
         with: { virtax: true }
-      - run: grep -m 1 'model name' /proc/cpuinfo && nproc
-      - if: hashFiles(format('examples/{0}/build', matrix.example)) != ''
-        run: $CASE/build ${{ matrix.version }}
-      - if: matrix.version == 'GNU'
-        run: sed -i -E 's/\b(mkdir|install) /gnu\1 /' "$CASE/run" && cat "$CASE/run"
-      - run: badluck hunt "$CASE" --minutes 30 --all | tee found || [ "${PIPESTATUS[0]}" = 1 ]
-      - run: grep '^[0-9]* futures in' found | sed 's/^/${{ matrix.example }} ${{ matrix.version }}, /' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Each failure is there again, in every one of 100 clones (of the frequent ones only 40)
-        if: matrix.bug
-        run: |
-          grep '^  seed=' found | sort -u | head -n 40 | while read -r future; do
-            badluck replay "$CASE" "$future" --times 100 || [ $? = 1 ]
-          done | grep ' clones: ' | tee -a again "$GITHUB_STEP_SUMMARY"
-          grep -q '^100 of 100 clones: ' again
-          ! grep -v '^100 of 100 clones: ' again
-          ! grep ' exit status 0' again
-      - name: Nothing is found where nothing is
-        if: ${{ !matrix.bug }}
-        run: grep ', 0 failed\.$' found
-      - name: What virtax says about clones that it lost
-        run: sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' WARN|ERROR' | grep -i 'vmm' | grep -v 'frozen layer' | tail -n 50 || true
+      - run: bench/hunt.sh sqlite-wal-reset 3.51.2 30 ${{ matrix.start }}
+
+  examples:
+    name: badluck, ${{ matrix.example }} with ${{ matrix.version }}
+    if: inputs.part == 'examples'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        # of each program the last release with the bug, and the first without it. Ubuntu 26.04 has two of the other
+        # programs, by uutils with the bug and by GNU without
+        include:
+          - { example: postgres-serializable, version: "18.4" }
+          - { example: postgres-serializable, version: "18.6" }
+          - { example: glibc-lost-wakeup, version: "2.40" }
+          - { example: glibc-lost-wakeup, version: "2.41" }
+          - { example: mkdir-lock, version: uutils }
+          - { example: mkdir-lock, version: GNU }
+          - { example: parallel-install, version: uutils }
+          - { example: parallel-install, version: GNU }
+          - { example: sqlite-wal-reset, version: 3.51.3 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/badluck
+        with: { virtax: true }
+      - run: bench/hunt.sh ${{ matrix.example }} ${{ matrix.version }} 30
 
   boots:
     name: new machines, ${{ matrix.example }}, on machine ${{ matrix.machine }}
+    if: inputs.part == 'boots'
     needs: kernel
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         example: [sqlite-wal-reset, postgres-serializable, mkdir-lock]
         machine: [1, 2]
-        include: # the futures that the README tells of
-          - example: sqlite-wal-reset
-            future: "seed=1004 rand=1004 pauses=111.3:4b1b5c~110f*8+2631"
-          - example: postgres-serializable
-            future: "seed=409 rand=409 pauses=141.5:555555a557e9~aa8f*1+66"
-          - example: mkdir-lock
-            future: "seed=244 rand=244 pauses=108.3:7ffff7c20d37~2385*2+120,107.3:7ffff7b9d330~413f*1+56"
     env:
       CASE: examples/${{ matrix.example }}
     steps:
@@ -84,11 +85,12 @@ jobs:
       - run: grep -m 1 'model name' /proc/cpuinfo && nproc
       - if: hashFiles(format('examples/{0}/build', matrix.example)) != ''
         run: $CASE/build
-      - run: python bench/boots.py "$CASE" "$BADLUCK_KERNEL" "${{ matrix.future }}" 300 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python bench/boots.py "$CASE" "$BADLUCK_KERNEL" "seed=2 rand=2 turns=2" 300 | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash  # with pipefail
 
   boots-of-images:
     name: new machines, images
+    if: inputs.part == 'boots'
     needs: kernel
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -103,11 +105,26 @@ jobs:
           done | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
 
-  plain-loop:
+  timings:
+    if: inputs.part == 'timings'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/badluck
+        with: { virtax: true }
+      - run: examples/sqlite-wal-reset/build
+      - run: python bench/timings.py examples/sqlite-wal-reset "$BADLUCK_KERNEL" 200 20 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python bench/timings.py tests/e2e/images/postgres "$BADLUCK_KERNEL" 200 10 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  loops:
     name: in a loop, ${{ matrix.example }}, machine ${{ matrix.machine }}
+    if: inputs.part == 'loops'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     strategy:
+      max-parallel: 4
       matrix:
         example: [sqlite-wal-reset, glibc-lost-wakeup]
         machine: [1, 2, 3, 4]
@@ -124,15 +141,3 @@ jobs:
         run: bench/plain-loop.sh examples/${{ matrix.example }} 1800 24 | tee -a "$GITHUB_STEP_SUMMARY"
       - if: matrix.example == 'postgres-serializable'
         run: python3 bench/postgres_loop.py 1800 8 | tee -a "$GITHUB_STEP_SUMMARY"
-
-  timings:
-    needs: kernel
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/badluck
-        with: { virtax: true }
-      - run: examples/sqlite-wal-reset/build
-      - run: python bench/timings.py examples/sqlite-wal-reset "$BADLUCK_KERNEL" 200 20 | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: python bench/timings.py tests/e2e/images/postgres "$BADLUCK_KERNEL" 200 10 | tee -a "$GITHUB_STEP_SUMMARY"

@@ -10,6 +10,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Never more than four machines at once: first `code` and `kernel`, and then `tests`, two for `images` and `action`.
 jobs:
   code:
     runs-on: ubuntu-26.04
@@ -26,7 +27,7 @@ jobs:
     uses: ./.github/workflows/kernel.yml
 
   tests:
-    needs: kernel
+    needs: [code, kernel]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -40,10 +41,11 @@ jobs:
 
   images:
     name: images, machine ${{ matrix.machine }}
-    needs: kernel
+    needs: [code, kernel]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
+      max-parallel: 2
       matrix:
         machine: [1, 2, 3, 4, 5, 6]
     env:
@@ -64,15 +66,20 @@ jobs:
 
   action:
     name: as a step of any workflow
+    needs: [code, kernel]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: kernel, path: kernel-built }
+      - run: echo "BADLUCK_KERNEL=$PWD/kernel-built/badluck-boot.raw" >> "$GITHUB_ENV"  # not the released one
       - id: hunt
         uses: ./
         with: { case: examples/mkdir-lock }
         continue-on-error: true
       - run: test "${{ steps.hunt.outcome }}" = failure  # a hunt that finds something fails the job
+      - run: grep '^100 of 100 clones. exit status 1' "$RUNNER_TEMP/badluck-said"  # and it did not fail for another reason
 
   agree:
     name: all machines saw the same
