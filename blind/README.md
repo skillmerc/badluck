@@ -1,0 +1,103 @@
+# The blind test
+
+The five bugs on badluck's front page sit in tests that we wrote ourselves. Does badluck also find a failure in a test
+that it has never seen? Here we find out. Other projects have reported tests of theirs that fail now and then. We take
+five of these tests as they are, and hunt for one hour in each.
+
+## The rules, written down before the first hunt
+
+- The list was made on 31 December 2026, apart from the work on badluck, and was opened there only when the version was
+  frozen. That version is commit `dd919ea00be33b814f1a27d1d07d3cc8a3865638`, with a kernel whose disk has the sha256
+  `a621fbecc956f2ed78a8c110e3949bfba0e9886e5d48b58cdce1e4786d8edb28`.
+- **Found** means: within the hour the test fails with the message of the issue, not just with any, and the line that
+  badluck gives for that failure fails with that message again in 100 of 100 clones, after a new boot. The first failure
+  with that message decides. Up to two more live again as well, because we want to know. They do not count.
+- Each test gets one hour, once, from future 0 on, on one of GitHub's free machines.
+- Before the first hunt all five have to stand. A test stands if it can be built on such a machine in two hours, and
+  then passes at least 19 of 20 times without badluck, alone and without network. Until then a recipe may be mended.
+  After three tries that do not stand, the next project in reserve takes the place.
+- Before the first hunt each case also lives one future in badluck's machine, with nobody paused, to see that it runs in
+  there. That is no hunt. If it does not run, its recipe may be mended as long as it has tries left, and then it has to
+  stand again, both outside and in there. No project is replaced for this reason. One that still does not run in there
+  stays on the list, as not found.
+- If GitHub's machine is lost or cannot be set up, the try or the hunt starts again from the beginning, the hunt from
+  future 0. The log of the job says so. If badluck itself stops, the hour is over.
+- From the first hunt on nothing changes any more: not badluck, not a test, not a case, not a commit. No project is
+  replaced because a hunt found nothing.
+- The result will be published, whatever it is.
+
+## The list
+
+Rows 1 to 5 are the test, rows 6 to 8 are in reserve, in this order. The commit is the code that the project's own CI
+had checked out when the test failed, as the log of that job says. Rows 7 and 8 get a case when they are needed.
+
+| | Project | Test | What has to come back | Commit |
+|---|---|---|---|---|
+| 1 | vLLM-Omni, Python, [issue](https://github.com/vllm-project/vllm-omni/issues/13280) | `test_get_processor_request_state_synchronizes_with_deferred_cleanup` in `tests/worker/test_omni_data_plane.py` | `assert not True` at `test_omni_data_plane.py:2644` | `1465674e9f89e1ac609cedc56afd8fe66dffa229` |
+| 2 | Apache Pulsar, Java, [issue](https://github.com/apache/pulsar/issues/30193) | `ManagedCursorTest.testSwitchLedgerFailed` in `managed-ledger` | `expected [1] but found [0]` at `ManagedCursorTest.java:482` | `30a9051f846702b293ea01f3744bb8071582ea82` |
+| 3 | gbrain, TypeScript on Bun, [issue](https://github.com/garrytan/gbrain/issues/14888) | "the query embed runs alongside the lexical arms: one delay of wall time, not two" in `test/search/stage-timings-ops.test.ts` | `Expected: < 550`, `Received:` and a larger number, at line 176 | `d15cc92d745c0ffd0786e699e25f55a613c3bf3c` |
+| 4 | Ardia, Rust, [issue](https://github.com/ardia-browser/ardia/issues/18543) | `icon_loader::shared_host_tests::a_guess_is_dropped_once_the_page_reports_its_own_icon` in `ardia-app` | `the guess kept for the page is replaced` at `icon_loader.rs:750` | `f9c728f3aaea83d5982f5f0b898235d46bde5ceb` |
+| 5 | Chatto, Go, [issue](https://github.com/chattocorp/chatto/issues/4153) | `TestConversationRootMessagesUseDirectMessagePolicy` in `cli/internal/core` | `Should be empty, but was [id:"ntf_...` with `direct_message_received`, at `conversations_test.go:369` | `3ee8cdec9074f500a3ec23fb81a6d1a3d3d4d684` |
+| 6 | Pydantic AI, Python, [issue](https://github.com/pydantic/pydantic-ai/issues/18826) | `test_resuming_a_browser_session_with_a_held_command_opens_the_picker_on_its_terminal` in `tests/pax/test_terminal_focus.py` | `TimeoutError` out of `wait_all_tasks_blocked`, in the wait at `test_terminal_focus.py:685` | `021ebb46b792ad880f849d99f52c8be8b1b4bcaf` |
+| 7 | Docker Agent, Go, [issue](https://github.com/docker/docker-agent/issues/4935) | `TestStreamIdleTimeoutSchema`, with Go's race detector | `race detected during execution of test` | `e4d121b9b315305685b1e6d796e9e6945200413c` |
+| 8 | Camunda, Java, [issue](https://github.com/camunda/camunda/issues/73721) | `BroadcastSignalMultiplePartitionsTest.shouldRejectBroadcastForOneUnauthorizedProcess` | `Timed out waiting for records to be exported.` | `561cc1d357c4f3e28e70bf733f13d99bce9c1d56` |
+
+Row 3 compares a measured time with a limit. A pause that is long enough is all it takes to fail there. It counts like
+the others, and we say so next to the result.
+
+How it was made: open issues on GitHub about a test that fails now and then, in projects with 3,000 stars or more, the
+newest activity first. One issue for each project, and at most two projects in one language. The issue names one test
+and its message. The failure was on Linux x86-64, and most runs pass. None of the issues gives a rate. The test runs
+alone, without network, in five seconds or less. Nobody there has named the cause. To be on this list is no judgement on
+a project.
+
+## The cases
+
+A case is written as badluck's README says: `run` sets things up, calls `point`, does what is tested, and ends with 0 if
+all is well. The tests are not changed. No code of these projects is in this repository: `get` fetches it by commit, and
+builds it as the project's CI does. Every setting that is not badluck's default is in this list, and so is every
+difference from the project's CI that we know of.
+
+**In all of them**
+
+- `image` and `memory` in `badluck.toml`. The image is the system or the language of the project's CI. There is more
+  memory than the default of 256 MiB, because these programs and their files need more.
+- `point` is called when all is loaded and set up and the test is about to start, by a listener for TestNG, a file that
+  `bun test` loads first, or a plugin for pytest. With Ardia and Chatto it is called before the test program starts.
+- With TestNG and pytest the run is over as soon as the test is. To take Java or Python down would come on top of every
+  future.
+- The last line that `run` prints says which failure it was, because badluck prints that line.
+- `badluck hunt` gets `--minutes 60`, for the hour, and `--all`: it goes on after the first failure, because that one
+  may have another message than the issue.
+- `BADLUCK_KERNEL` names the kernel that this repository builds, because no release has it yet.
+- badluck's machine has one processor, the machines of the projects' CI have more. Java and Go are told that they have
+  4, see below.
+- In the project's CI other tests ran before it or beside it. Here the test is alone, and the project's files are there
+  without their git history.
+
+**In some of them**
+
+| Case | Image, memory | What else, and why |
+|---|---|---|
+| [omni](cases/omni) | `python:3.12-slim`, 2048 MiB | vLLM 0.36.0 and PyTorch 2.14.0 are the versions of the project's CI, but its makers' builds for a processor alone. The CI has those for CUDA. A machine of badluck has no graphics card, and the project marks this test as one for the processor. Python packages that the test does not load are left out: all together have 4.1 GB, and there is room for 4. So are 26 files of vLLM, settings for graphics cards, because badluck cannot pack a file whose name has more than 100 characters. `libnuma`, which vLLM needs and the image does not have, is beside it. |
+| [pulsar](cases/pulsar) | `amazoncorretto:25`, 2048 MiB | TestNG itself starts the test, not Gradle, with the listeners and the settings for Java that Gradle would give it, but for those that name a folder of the machine that builds. Java is told that it has 4 processors, by a switch of the project's own build. The machine on which the test failed had 4, badluck's has 1, and Java makes its pools of threads as large as that. |
+| [gbrain](cases/gbrain) | `oven/bun:1.4.4-slim`, 2048 MiB | `bunfig.toml` has one more entry in our copy: the file that calls `point`. The project's CI has the test's database ready in a file. Here the test's own set-up makes it, before `point`. |
+| [ardia](cases/ardia) | `ubuntu:24.04`, 2048 MiB | The project's CI runs its tests in a session of D-Bus, with a keyring that is open. Here is neither. The libraries that the test needs and the image does not have are beside it. |
+| [chatto](cases/chatto) | `ubuntu:26.04`, 1024 MiB | Go is told that it has 4 processors, with `-test.cpu 4`, for the same reason as Java. |
+| [pydantic](cases/pydantic) | `python:3.14-slim`, 2048 MiB | Python packages that the test does not load, and files with such long names, are left out as with omni. The project's CI runs its tests under `coverage`. Here nothing measures them. |
+
+## Run it yourself
+
+[`measure`](../.github/workflows/measure.yml) does it on GitHub's machines: first its part "blind-stand", then
+"blind-hunt". With a virtax of your own, on a Linux machine with Docker that you can throw away, because the recipes
+install what they need:
+
+```sh
+blind/build.sh chatto built/chatto   # Ardia has to be built on Ubuntu 24.04
+blind/alone.sh built/chatto          # 20 times without badluck
+badluck hunt built/chatto --minutes 60 --all
+```
+
+## The result
+
+The hunts have not begun.

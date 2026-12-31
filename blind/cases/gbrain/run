@@ -1,0 +1,10 @@
+#!/bin/sh
+# One test of one file
+cd repo || exit 3
+bun test test/search/stage-timings-ops.test.ts -t 'the query embed runs alongside the lexical arms' > ../log 2>&1
+code=$?
+[ $code = 0 ] && grep -q '^(pass) .*the query embed runs alongside the lexical arms' ../log && exit 0
+tail -n 60 ../log | cut -c1-300
+where=$(grep -o 'stage-timings-ops.test.ts:[0-9][0-9]*' ../log | head -n 1)
+echo "said: $(grep -m 1 '^Expected: ' ../log) $(grep -m 1 '^Received: ' ../log) at $where (ended with $code)"
+exit 1

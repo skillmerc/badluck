@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 6. The repository, and by its lock file the packages for its tests and for the package that this test is about
+set -euo pipefail
+blind=$(cd "$(dirname "$0")/../.." && pwd) out=$1
+image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "$out/badluck.toml")
+"$blind/fetch.sh" pydantic/pydantic-ai 021ebb46b792ad880f849d99f52c8be8b1b4bcaf "$out/repo"
+rm -rf "$out/repo/.git"
+install=$(cat <<'S'
+export UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/case/venv UV_FROZEN=1 UV_PYTHON=/usr/local/bin/python3
+export UV_PYTHON_DOWNLOADS=never UV_DYNAMIC_VERSIONING_BYPASS=2.99.0
+apt-get update -q > /dev/null && apt-get install -y -q --no-install-recommends git gcc libc6-dev > /dev/null
+pip install -q --root-user-action=ignore uv==0.14.0
+uv sync -q --only-dev
+uv sync -q --inexact --package pydantic-ai-pax
+S
+)
+docker run --rm -v "$out:/case" -w /case/repo "$image" bash -euo pipefail -c "$install"
+sudo chown -R "$(id -u):$(id -g)" "$out"
+"$blind/python/slim.sh" "$out" "$image"
+sudo chown -R "$(id -u):$(id -g)" "$out"

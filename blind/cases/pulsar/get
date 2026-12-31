@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 2. The module and its tests as the project's Gradle builds them, and all that is on their class path. The settings
+# of the JVM are the project's own. TEST_CPU_COUNT is a switch of its build: how many processors a test sees.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd) out=$1 source=~/pulsar
+export JAVA_HOME=$JAVA_HOME_25_X64 PATH=$JAVA_HOME_25_X64/bin:$PATH
+export BLIND_CLASSPATH=/tmp/classpath BLIND_JVM=/tmp/jvm TEST_CPU_COUNT=4
+"$here/../../fetch.sh" apache/pulsar 30a9051f846702b293ea01f3744bb8071582ea82 "$source"
+(cd "$source" && ./gradlew --no-daemon --no-configuration-cache --console=plain -q -I "$here/classpath.gradle" :managed-ledger:blindClasspath)
+mkdir -p "$out/lib/point" && cd "$out"
+n=100
+while IFS= read -r entry; do
+  [ -e "$entry" ] || continue
+  n=$((n + 1)) # the order counts, and two may have the same name
+  cp -R "$entry" "lib/$n-${entry##*/}"
+  echo "lib/$n-${entry##*/}"
+done < "$BLIND_CLASSPATH" > entries
+javac --release 21 -cp "$(paste -sd: entries)" -d lib/point "$here/Point.java"
+{ echo lib/point; cat entries; } | paste -sd: > classpath
+rm entries
+# without the settings that name a place on this machine
+grep -v -E -- '-javaagent|/home/' "$BLIND_JVM" | sed 's/\\/\\\\/g; s/"/\\"/g; s/.*/"&"/' | tee jvm.args

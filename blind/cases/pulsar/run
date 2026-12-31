@@ -1,0 +1,11 @@
+#!/bin/sh
+# One method, by TestNG with the project's own listeners
+PATH=$PATH:$(echo /usr/lib/jvm/*/bin)
+java @jvm.args -cp "$(cat classpath)" org.testng.TestNG -usedefaultlisteners false \
+  -listener org.apache.pulsar.tests.PulsarTestListener,org.apache.pulsar.tests.AnnotationListener,org.apache.pulsar.tests.FailFastNotifier,org.apache.pulsar.tests.ThreadLeakDetectorListener,org.apache.pulsar.tests.SingletonCleanerListener,Point \
+  -methods org.apache.bookkeeper.mledger.impl.ManagedCursorTest.testSwitchLedgerFailed > log 2>&1
+code=$?
+[ $code = 0 ] && grep -q '^said: passed' log && exit 0
+grep -v -E '^said: | (INFO|DEBUG) ' log | tail -n 60 | cut -c1-300
+grep '^said: ' log || echo "said: the test did not run, java ended with $code"
+exit 1

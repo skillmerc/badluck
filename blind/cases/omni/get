@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 1. The versions of vLLM and PyTorch are those of the project's docker/Dockerfile.ci, but built for a processor
+# alone, by the same makers. Of the list [dev] only pytest and its plugins are here.
+set -euo pipefail
+blind=$(cd "$(dirname "$0")/../.." && pwd) out=$1
+image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "$out/badluck.toml")
+"$blind/fetch.sh" vllm-project/vllm-omni 1465674e9f89e1ac609cedc56afd8fe66dffa229 "$out/repo"
+rm -rf "$out/repo/.git"
+install=$(cat <<'S'
+apt-get update -q > /dev/null && apt-get install -y -q --no-install-recommends libnuma1 > /dev/null # vLLM needs it
+mkdir /case/lib && cp -L /usr/lib/x86_64-linux-gnu/libnuma.so.1 /case/lib/
+pip install -q --root-user-action=ignore uv==0.14.0
+python -m venv --without-pip /case/venv
+export VIRTUAL_ENV=/case/venv UV_TORCH_BACKEND=cpu UV_EXCLUDE_NEWER=2026-12-31T00:00:00Z
+grep -o '"pytest[^"]*"' pyproject.toml | tr -d '"' > /tmp/pytest
+echo "opencv-python; sys_platform == 'never'" > /tmp/not # needs a display. opencv-python-headless is there as well
+uv pip install -q -r requirements/cpu.txt -r /tmp/pytest --override /tmp/not \
+  "vllm @ https://github.com/vllm-project/vllm/releases/download/v0.36.0/vllm-0.36.0+cpu-cp311-abi3-manylinux_2_39_x86_64.whl"
+VLLM_OMNI_VERSION_OVERRIDE=0.0.0 uv pip install -q --no-deps -e .
+rm -rf /case/venv/lib/python3.12/site-packages/torch/include
+S
+)
+docker run --rm -v "$out:/case" -w /case/repo -e UV_LINK_MODE=copy "$image" bash -euo pipefail -c "$install"
+sudo chown -R "$(id -u):$(id -g)" "$out"
+"$blind/python/slim.sh" "$out" "$image"
+sudo chown -R "$(id -u):$(id -g)" "$out"

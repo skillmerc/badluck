@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 3. The repository, and its packages by its lock file. In this copy one more file stands in the list of what
+# `bun test` loads first: the one that calls `point`.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd) out=$1
+image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "$out/badluck.toml")
+"$here/../../fetch.sh" garrytan/gbrain d15cc92d745c0ffd0786e699e25f55a613c3bf3c "$out/repo"
+rm -rf "$out/repo/.git"
+docker run --rm --user 0 -v "$out:/case" -w /case/repo "$image" bun install --frozen-lockfile
+sudo chown -R "$(id -u):$(id -g)" "$out"
+cd "$out/repo"
+cp "$here/point-preload.ts" .
+sed -i 's|^\(preload = .*\)\]$|\1, "./point-preload.ts"]|' bunfig.toml
+grep -q '"./point-preload.ts"\]$' bunfig.toml

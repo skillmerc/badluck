@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 4. The library's own test program, with the settings of the project's CI, job "GPUI Linux (x64) build". To be built
+# on Ubuntu 24.04, for the C library of the image.
+set -euo pipefail
+out=$1 source=~/ardia
+# room, but only on a machine of GitHub's
+[ -z "${GITHUB_ACTIONS:-}" ] || sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+sudo apt-get update -q
+sudo apt-get install -y -q --no-install-recommends libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev pkg-config cmake clang mold
+"$(dirname "$0")/../../fetch.sh" ardia-browser/ardia f9c728f3aaea83d5982f5f0b898235d46bde5ceb "$source"
+cd "$source"
+export CARGO_TERM_COLOR=never CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL=0
+export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_CODEGEN_UNITS=128
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=mold"
+rustup toolchain install 1.100.0 --profile minimal # as its rust-toolchain.toml says
+cargo test --locked -p ardia-app --lib --no-run --message-format=json-render-diagnostics \
+  --config profile.test.package.gpui.opt-level=1 --config profile.test.package.ardia-state.opt-level=2 \
+  --config profile.test.package.ardia-sync.opt-level=2 --config profile.test.package.ardia-sync-merge.opt-level=2 > ~/built.json
+program=$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "ardia_app" and .executable) | .executable' ~/built.json | tail -n 1)
+mkdir -p "$out/lib" && cp "$program" "$out/ardia_app"
+# the libraries that it needs and the image does not have
+ldd "$program" | awk '$3 ~ /^\// {print $3}' | grep -v -E '/(libc|libm|libdl|librt|libpthread|libresolv)\.so' | xargs -r cp -L -t "$out/lib"
+ls -la "$out/ardia_app" "$out/lib"

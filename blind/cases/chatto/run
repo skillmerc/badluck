@@ -1,0 +1,11 @@
+#!/bin/sh
+# One test of the package's own test program. -test.cpu 4: as many processors as the machine had on which it failed
+point
+./core.test -test.v -test.cpu 4 -test.run '^TestConversationRootMessagesUseDirectMessagePolicy$' > log 2>&1
+code=$?
+[ $code = 0 ] && grep -q '^--- PASS: TestConversationRootMessagesUseDirectMessagePolicy' log && exit 0
+tail -n 60 log | cut -c1-400
+where=$(grep -m 1 'Error Trace:' log | sed 's/.*\///')
+error=$(grep -m 1 'Error:  ' log | sed 's/.*Error:[^A-Za-z]*//; s/"ntf_.*/"ntf_/' | cut -c1-100)
+echo "said: $where: $error $(grep -m 1 -o 'signal:{[a-z_]*' log) (ended with $code)"
+exit 1

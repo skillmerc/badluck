@@ -1,0 +1,10 @@
+#!/bin/sh
+# One test of the library's own test program
+export LD_LIBRARY_PATH=/case/lib
+point
+./ardia_app --exact icon_loader::shared_host_tests::a_guess_is_dropped_once_the_page_reports_its_own_icon > log 2>&1
+code=$?
+[ $code = 0 ] && grep -q '^test result: ok. 1 passed' log && exit 0
+tail -n 60 log | cut -c1-300
+echo "said: $(grep -m 1 -A 1 'panicked at' log | sed 's/.*panicked at //' | tr '\n' ' ')(ended with $code)"
+exit 1

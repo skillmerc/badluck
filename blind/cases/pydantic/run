@@ -1,0 +1,11 @@
+#!/bin/sh
+# One test, by pytest with the project's own settings. The last two are those of its CI
+export PYTHONPATH=/case COLUMNS=150 BLOCKBUSTER_ENABLED=false
+cd repo || exit 3
+/case/venv/bin/python -m pytest -p point_plugin \
+  tests/pax/test_terminal_focus.py::test_resuming_a_browser_session_with_a_held_command_opens_the_picker_on_its_terminal > ../log 2>&1
+code=$?
+[ $code = 0 ] && grep -q '^said: passed' ../log && exit 0
+grep -v '^said: ' ../log | tail -n 60 | cut -c1-300
+grep '^said: ' ../log || echo "said: the test did not run, python ended with $code"
+exit 1

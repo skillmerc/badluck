@@ -8,8 +8,11 @@ on:
       part:
         description: What to measure. "loops" is the only part without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt]
         required: true
+      cases:
+        description: for the blind test, the cases of blind/cases
+        default: '["omni", "pulsar", "gbrain", "ardia", "chatto"]'
 permissions:
   contents: read
 concurrency:
@@ -141,3 +144,74 @@ jobs:
         run: bench/plain-loop.sh examples/${{ matrix.example }} 1800 24 | tee -a "$GITHUB_STEP_SUMMARY"
       - if: matrix.example == 'postgres-serializable'
         run: python3 bench/postgres_loop.py 1800 8 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The blind test, blind/README.md. "blind-stand" builds the cases, runs each test 20 times without badluck, and then
+  # once in badluck's machine with nobody paused. "blind-hunt" is the hour of hunting in what stood.
+  blind-build:
+    name: blind, ${{ matrix.case }} without badluck
+    if: inputs.part == 'blind-stand'
+    runs-on: ${{ matrix.case == 'ardia' && 'ubuntu-24.04' || 'ubuntu-26.04' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3  # with the job that builds the kernel that makes four machines at once
+      matrix:
+        case: ${{ fromJSON(inputs.cases) }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "KEY=$(blind/key.sh ${{ matrix.case }})" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        id: before
+        with: { path: built, key: "${{ env.KEY }}" }
+      - if: steps.before.outputs.cache-hit != 'true'
+        run: blind/build.sh ${{ matrix.case }} built/${{ matrix.case }}
+      - run: blind/alone.sh built/${{ matrix.case }}
+      - if: steps.before.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: built, key: "${{ env.KEY }}" }
+      - run: blind/sum.sh built/${{ matrix.case }}
+
+  blind-inside:
+    name: blind, ${{ matrix.case }} in badluck's machine, nobody paused
+    if: ${{ !cancelled() && inputs.part == 'blind-stand' }}
+    needs: [kernel, blind-build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy: &blind
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        case: ${{ fromJSON(inputs.cases) }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v5
+      - &badluck
+        uses: ./.github/actions/badluck
+        with: { virtax: true }
+      - &frozen
+        name: Is it the frozen kernel?
+        run: echo "a621fbecc956f2ed78a8c110e3949bfba0e9886e5d48b58cdce1e4786d8edb28  $BADLUCK_KERNEL" | sha256sum -c -
+      - &key
+        run: echo "KEY=$(blind/key.sh ${{ matrix.case }})" >> "$GITHUB_ENV"
+      - &built
+        uses: actions/cache/restore@v4
+        with: { path: built, key: "${{ env.KEY }}", fail-on-cache-miss: true }
+      - &sum
+        run: blind/sum.sh built/${{ matrix.case }}
+      - run: blind/inside.sh built/${{ matrix.case }}
+
+  blind-hunt:
+    name: blind, one hour in ${{ matrix.case }}
+    if: inputs.part == 'blind-hunt'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy: *blind
+    steps:
+      - *checkout
+      - *badluck
+      - *frozen
+      - *key
+      - *built
+      - *sum
+      - run: blind/hunt.sh built/${{ matrix.case }} blind/cases/${{ matrix.case }}/message

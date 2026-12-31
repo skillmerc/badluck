@@ -1,0 +1,16 @@
+// Writes down what the project's own `:managed-ledger:test` would run with: the class path and the settings of its JVM.
+allprojects {
+    if (path == ':managed-ledger') {
+        afterEvaluate { project ->
+            project.tasks.register('blindClasspath') {
+                def test = project.tasks.named('test').get()
+                dependsOn 'testClasses'
+                dependsOn test.classpath
+                doLast {
+                    new File(System.getenv('BLIND_CLASSPATH')).text = test.classpath.files.join('\n') + '\n'
+                    new File(System.getenv('BLIND_JVM')).text = test.allJvmArgs.join('\n') + '\n'
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Row 5. The package's own test program, with the Go and the tags of the project's CI
+set -euo pipefail
+out=$1 source=~/chatto go=go1.27.3
+curl -fsSL --retry 5 -o ~/$go.tar.gz https://go.dev/dl/$go.linux-amd64.tar.gz
+echo "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40  $HOME/$go.tar.gz" | sha256sum -c -
+mkdir -p ~/$go && tar xzf ~/$go.tar.gz -C ~/$go
+export PATH=~/$go/go/bin:$PATH GOTOOLCHAIN=local
+"$(dirname "$0")/../../fetch.sh" chattocorp/chatto 3ee8cdec9074f500a3ec23fb81a6d1a3d3d4d684 "$source"
+cd "$source/cli" && go test -c -trimpath -tags test_endpoints -o "$out/core.test" ./internal/core
