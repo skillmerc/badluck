@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# The nightly compiler of 30 December 2026, as the project publishes it, and the file that it has to compile
+set -euo pipefail
+cd "$(dirname "$0")"
+day=2026-12-30 commit=86e1353db4c8212dfaf83a171a1202b20ee1cbe6 target=x86_64-unknown-linux-gnu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+while read -r sum name; do
+  curl -fsSL --retry 5 -o "$work/$name.tar.xz" "https://static.rust-lang.org/dist/$day/$name-nightly-$target.tar.xz"
+  echo "$sum  $work/$name.tar.xz" | sha256sum -c -
+  tar -xJf "$work/$name.tar.xz" -C "$work"
+done <<LIST
+bc19178d9fa220b4ed8557c72fbf61bcaa4cb7990b5a774e274b0ca514ee07ef rustc
+df0f45c8a0f239a63492ffe791c82ea87087f0d06191934ee5d49be56fa2b7a7 rust-std
+LIST
+rm -rf rust && mkdir -p rust/bin rust/lib/rustlib
+cp "$work/rustc-nightly-$target/rustc/bin/rustc" rust/bin/
+cp -a "$work/rustc-nightly-$target/rustc/lib/"*.so* rust/lib/
+cp -a "$work/rust-std-nightly-$target/rust-std-$target/lib/rustlib/$target" rust/lib/rustlib/
+rm -rf "rust/lib/rustlib/$target/lib/self-contained"
+curl -fsSL --retry 5 -o self-in-const-generics.rs \
+  "https://raw.githubusercontent.com/rust-lang/rust/$commit/tests/ui/traits/alias/self-in-const-generics.rs"
+echo "67313f48b237a1dce13a485c35fb6c41ea93fadf3aa9d8f7d5089f372ce9338d  self-in-const-generics.rs" | sha256sum -c -
+rust/bin/rustc -vV

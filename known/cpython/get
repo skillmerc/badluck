@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# The test and what it imports, from the release of Python that the image has
+set -euo pipefail
+cd "$(dirname "$0")"
+name=Python-3.14.11 sum=700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335
+[ -f "/tmp/$name.tar.xz" ] ||
+  curl -fsSL --retry 5 -o "/tmp/$name.tar.xz" "https://www.python.org/ftp/python/${name#*-}/$name.tar.xz"
+echo "$sum  /tmp/$name.tar.xz" | sha256sum -c -
+rm -rf lib && mkdir -p lib/test
+tar -xJf "/tmp/$name.tar.xz" -C lib/test --strip-components=3 \
+  $name/Lib/test/__init__.py $name/Lib/test/test_tracemalloc.py $name/Lib/test/support

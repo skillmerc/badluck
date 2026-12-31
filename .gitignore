@@ -7,5 +7,13 @@ dist/
 examples/glibc-lost-wakeup/pool
 examples/postgres-serializable/postgres/
 examples/sqlite-wal-reset/sqlite3
+known/cpython/lib/
+known/grpc/orca.test
+known/kubernetes/*.test
+known/openssl/dtls_multithread_test
+known/openssl/openssl.cnf
+known/openssl/server.pem
+known/rust/rust/
+known/rust/self-in-const-generics.rs
 tests/e2e/cases/spin/spin
 tests/e2e/cases/threads/threads

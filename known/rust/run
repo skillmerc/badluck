@@ -1,0 +1,11 @@
+#!/bin/sh
+# The command of the issue. This test has to end in an error, which is exit status 1. A panic is 101
+export RUST_BACKTRACE=1
+point
+rust/bin/rustc self-in-const-generics.rs -Znext-solver=coherence -Zthreads=4 > log 2>&1
+code=$?
+# shellcheck disable=SC2016 # these are the compiler's own backquotes
+[ $code = 1 ] && grep -q 'the trait alias `BB` is not dyn compatible' log && exit 0
+cat log
+echo "said: $(grep -m 1 -A 1 ' panicked at ' log | sed 's|.*/||' | tr '\n' ' ')(ended with $code)"
+exit 1

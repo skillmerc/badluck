@@ -8,11 +8,16 @@ on:
       part:
         description: What to measure. "loops" is the only part without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5]
+        options:
+          [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5,
+           known-hunt, known-replay]
         required: true
       cases:
-        description: for the blind test, the cases of blind/cases
+        description: which cases of blind/cases, or for the last two parts of known
         default: '["omni", "pulsar", "gbrain", "ardia", "pydantic"]'
+      start:
+        description: for known-hunt, the number of the first future
+        default: "0"
 permissions:
   contents: read
 concurrency:
@@ -298,3 +303,44 @@ jobs:
             tee -a "$GITHUB_STEP_SUMMARY"
       - run: badluck replay built/chatto "seed=0 rand=0" --times 100 | tee -a "$GITHUB_STEP_SUMMARY"
       - run: badluck explain built/chatto "seed=0 rand=0"
+
+  # Five known failures. "known-hunt" looks for a line in each for an hour, after a look whether the test passes there
+  # with nobody paused. "known-replay" builds each again on another machine and lives its line there.
+  known-hunt:
+    name: known, one hour in ${{ matrix.case }}
+    if: inputs.part == 'known-hunt'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env: { VIRTAX_RELEASE: 0.1.29 }
+    strategy: &known
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        case: ${{ fromJSON(inputs.cases) }}
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - run: known/${{ matrix.case }}/get
+      - run: blind/sum.sh known/${{ matrix.case }}
+      - run: blind/inside.sh known/${{ matrix.case }}
+      - run: blind/hunt.sh known/${{ matrix.case }} known/messages/${{ matrix.case }} ${{ inputs.start }}
+
+  known-replay:
+    name: known, the line of ${{ matrix.case }}
+    if: inputs.part == 'known-replay'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env: { VIRTAX_RELEASE: 0.1.29 }
+    strategy: *known
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - run: known/${{ matrix.case }}/get
+      - run: blind/sum.sh known/${{ matrix.case }}
+      - run: known/replay.sh ${{ matrix.case }}
