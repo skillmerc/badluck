@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # The boot disk of every badluck machine. Usage: boot-disk.sh <bzImage> <out.raw>
 #
 # It has two partitions. The first holds the kernel, which UEFI starts without

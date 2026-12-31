@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A case: a directory with a program `run` that must succeed in every future."""
 
 from __future__ import annotations

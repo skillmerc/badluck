@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tell what happened in a future: where a task was held, by function and line, and what the others did meanwhile."""
 
 from __future__ import annotations

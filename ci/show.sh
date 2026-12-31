@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run a command, and put what it says on the summary page of the workflow's run too.
 set -uo pipefail
 said=${RUNNER_TEMP:-$(mktemp -d)}/badluck-said

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """On a real virtax: needs VIRTAX_API, VIRTAX_API_KEY and BADLUCK_KERNEL, the path of the boot disk."""
 
 import asyncio

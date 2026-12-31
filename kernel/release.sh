@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0
 # From nothing to the boot disk: get Linux, patch it, build it. Usage: kernel/release.sh <out.raw>
 # For Ubuntu 26.04 on x86-64. Takes about five minutes on four processors.
 set -euo pipefail

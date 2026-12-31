@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The names of Linux's system calls on x86-64, and which of them no other program can notice."""
 
 _NAMES = """

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A future: the line of text that decides everything a machine does after its point."""
 
 from __future__ import annotations

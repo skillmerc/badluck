@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Is a machine the same again after a new boot? Usage: boots.py <case> <boot disk> <future> <boots>
 
 A clone of each lives the future, and all of them have to come to the same end by the same way."""

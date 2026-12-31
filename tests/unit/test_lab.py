@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Where a lab gets its images from, when not every registry answers. Without a virtax."""
 
 import asyncio

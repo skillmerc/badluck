@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0
 # The sources of all GPL programs in the boot disk that are not in this repository. Usage: kernel/sources.sh <directory>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

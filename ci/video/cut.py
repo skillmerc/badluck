@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Take the waiting out of a recording. What took minutes takes a moment, what came at once comes line by line, and what
 is to be read stays for a while. Reads and writes asciicast v2."""
 

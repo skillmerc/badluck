@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # How often does badluck find the bug of an example, and is each failure there again? With a version of the program that
 # does not have the bug, nothing may fail.
 # Usage: bench/hunt.sh <example> <version> <minutes> [number of the first future]

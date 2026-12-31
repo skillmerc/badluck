@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0
 # Fetch the Linux that we build on. Usage: kernel/linux.sh <directory>
 set -euo pipefail
 version=6.18.71

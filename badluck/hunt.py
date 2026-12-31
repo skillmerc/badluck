@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Look for a future in which the case fails.
 
 Trying random orders at every instruction would take for ever. Two things make it short. Tasks affect each other only

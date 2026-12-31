@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # The obvious way to look for a rare failure: the same case in a loop, natively, many at a time. A run that takes a
 # minute has failed.
 # Usage: bench/plain-loop.sh <case> <seconds> <loops>

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """How long a future takes, and what a point saves. Usage: timings.py <case> <boot disk> <futures> <boots>
 
 For an empty boot disk it takes the released one."""

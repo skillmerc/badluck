@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Make the video from the recordings, the title, the figure of the README and the end. Usage: make.sh <directory with
 # the .cast files> <out.mp4>. Needs agg, ffmpeg and rsvg-convert.
 set -euo pipefail

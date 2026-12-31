@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0
 # Build the badluck guest kernel. Usage: kernel/build.sh <linux tree> <output bzImage>
 # The tree is a plain Linux 6.18; the patch is applied once.
 set -euo pipefail

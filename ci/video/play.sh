@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # What is recorded for the video: real commands on a real virtax, and a word in between. Usage: play.sh <part>
 # cut.py then takes the waiting out.
 set -uo pipefail

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """plain-loop.sh for examples/postgres-serializable, where most of a run would be the start of the server.
 
 Here the server stays, as both clerks do, and every round has a new book.

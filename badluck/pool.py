@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Do many things, a few at a time."""
 
 from __future__ import annotations

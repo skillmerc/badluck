@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The boot disk with badluck's kernel: one that is given, or the released one, fetched once and checked."""
 
 from __future__ import annotations

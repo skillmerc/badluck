@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """What host and machine say to each other, line by line, over the machine's serial port.
 
 The kernel side is kernel/badluck/wire.c and core.c. A machine that stands still answers one line at a time, and

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Make a failing future as small as it gets: no turns, fewer pauses, each for one arrival only, then shorter ones."""
 
 from __future__ import annotations

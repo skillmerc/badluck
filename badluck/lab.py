@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """All that badluck asks of virtax: disks, one machine that boots, one point, and many clones of it.
 
 A machine here is a plain `efi` machine without a network: a network would let the outside in. It has two disks. "boot"

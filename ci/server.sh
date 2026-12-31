@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Try all of this on a server of your own, over SSH: install a virtax there, do what the README says word for word,
 # measure, and hunt. Usage: ci/server.sh <user@address> <private key> [minutes for each of the two hunts]
 # The server needs Ubuntu 24.04 or later, KVM, and sudo without a question. It takes about an hour. What it finds comes

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Install a one-server virtax on this machine, reached over SSH to itself.
 # Usage: ci/virtax-up.sh [directory for cluster.toml and its state]
 # Writes VIRTAX_API and VIRTAX_API_KEY to $GITHUB_ENV when that is set.

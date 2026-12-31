@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Run the README's commands, word for word, and see that they say what the README says they do.
 
 Every block of commands that is followed by a block of text is given to one and the same shell, which starts in an empty

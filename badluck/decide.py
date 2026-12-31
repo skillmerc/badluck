@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """When was it decided that a future fails?
 
 A failure shows long after its cause. So take points inside the failing future, and let clones go on from there into
