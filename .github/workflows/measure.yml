@@ -8,7 +8,7 @@ on:
       part:
         description: What to measure. "loops" is the only part without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-row-5]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5]
         required: true
       cases:
         description: for the blind test, the cases of blind/cases
@@ -245,6 +245,29 @@ jobs:
       - *built
       - *sum
       - run: blind/replay.sh built/${{ matrix.case }} ${{ matrix.line }}
+
+  # For reading, after the count: what does badluck say about the failures that it found? In the hunts' own jobs it had no
+  # time to say it all. Where it had made the line shorter there, this takes the short one.
+  blind-explain:
+    name: blind, ${{ matrix.case }} explained
+    if: inputs.part == 'blind-explain'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env: { VIRTAX_RELEASE: 0.1.29 }
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [pulsar, gbrain, ardia]
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - *key
+      - *built
+      - *sum
+      - run: blind/explain.sh built/${{ matrix.case }}
 
   # Row 5 of the blind test once more, after the hunts and outside their count. What does its test do on one processor
   # without badluck? And in badluck's machine, at which moment is it decided that it fails?
