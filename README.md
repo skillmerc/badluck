@@ -275,8 +275,9 @@ is the same on AMD and on Intel, nested as it is; and points inside a failing ru
 
 ## Licence
 
-The tool is under the [AGPL-3.0](LICENSE), and so are the examples and the tests. The kernel part is under the
-[GPL-2.0](kernel/COPYING). virtax is not ours and has [a licence of its
+The tool is under the [AGPL-3.0](LICENSE), and so are the tests. The kernel part is under the
+[GPL-2.0](kernel/COPYING). The [examples](examples/LICENSE) are under 0BSD, which has no condition: copy one as the
+beginning of your own test. virtax is not ours and has [a licence of its
 own](https://github.com/boxd-sh/virtax/blob/main/LICENSE). As of December 2026 it is free for noncommercial use and for
 companies with fewer than 25 people and less than 10 million USD of revenue in a year. Any other company may try it for
 30 days, not in production, and then needs a licence from its maker.
