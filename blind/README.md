@@ -20,6 +20,9 @@ five of these tests as they are, and hunt for one hour in each.
   there. That is no hunt. If it does not run, its recipe may be mended as long as it has tries left, and then it has to
   stand again, both outside and in there. No project is replaced for this reason. One that still does not run in there
   stays on the list, as not found.
+- A test can also fail in there by itself, with the message of the issue and with nobody paused. Then there is nothing
+  left to hunt for. It stays in the table, counts neither as found nor as not found, and the next project in reserve
+  takes its place. We added this rule on 31 December, after we had seen row 5 do this and before the first hunt.
 - If GitHub's machine is lost or cannot be set up, the try or the hunt starts again from the beginning, the hunt from
   future 0. The log of the job says so. If badluck itself stops, the hour is over.
 - From the first hunt on nothing changes any more: not badluck, not a test, not a case, not a commit. No project is
@@ -28,8 +31,9 @@ five of these tests as they are, and hunt for one hour in each.
 
 ## The list
 
-Rows 1 to 5 are the test, rows 6 to 8 are in reserve, in this order. The commit is the code that the project's own CI
-had checked out when the test failed, as the log of that job says. Rows 7 and 8 get a case when they are needed.
+Rows 1, 2, 3, 4 and 6 are hunted. Row 5 failed by itself, see below. Rows 7 and 8 are in reserve, in this order, and get
+a case when they are needed. The commit is the code that the project's own CI had checked out when the test failed, as
+the log of that job says.
 
 | | Project | Test | What has to come back | Commit |
 |---|---|---|---|---|
@@ -44,6 +48,9 @@ had checked out when the test failed, as the log of that job says. Rows 7 and 8 
 
 Row 3 compares a measured time with a limit. A pause that is long enough is all it takes to fail there. It counts like
 the others, and we say so next to the result.
+
+Row 5 failed by itself in the one future that it lived in badluck's machine, in 10 of 10 clones, with the message of
+the issue. Without badluck it had passed 20 of 20 times.
 
 How it was made: open issues on GitHub about a test that fails now and then, in projects with 3,000 stars or more, the
 newest activity first. One issue for each project, and at most two projects in one language. The issue names one test
@@ -93,9 +100,9 @@ difference from the project's CI that we know of.
 install what they need:
 
 ```sh
-blind/build.sh chatto built/chatto   # Ardia has to be built on Ubuntu 24.04
-blind/alone.sh built/chatto          # 20 times without badluck
-badluck hunt built/chatto --minutes 60 --all
+blind/build.sh gbrain built/gbrain   # Ardia has to be built on Ubuntu 24.04
+blind/alone.sh built/gbrain          # 20 times without badluck
+badluck hunt built/gbrain --minutes 60 --all
 ```
 
 ## The result

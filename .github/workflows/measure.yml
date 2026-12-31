@@ -12,7 +12,7 @@ on:
         required: true
       cases:
         description: for the blind test, the cases of blind/cases
-        default: '["omni", "pulsar", "gbrain", "ardia", "chatto"]'
+        default: '["omni", "pulsar", "gbrain", "ardia", "pydantic"]'
 permissions:
   contents: read
 concurrency:
