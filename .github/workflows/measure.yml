@@ -8,7 +8,7 @@ on:
       part:
         description: What to measure. "loops" is the only part without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-row-5]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-row-5]
         required: true
       cases:
         description: for the blind test, the cases of blind/cases
@@ -215,6 +215,36 @@ jobs:
       - *built
       - *sum
       - run: blind/hunt.sh built/${{ matrix.case }} blind/cases/${{ matrix.case }}/message
+
+  # The lines that the hunts gave, each on a machine of its own: does it fail in 100 of 100 clones after a new boot?
+  blind-replay:
+    name: blind, ${{ matrix.case }}, line ${{ matrix.line }} in 100 clones
+    if: inputs.part == 'blind-replay'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env: { VIRTAX_RELEASE: 0.1.29 }  # the one that the hunts ran on
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { case: pulsar, line: 1 }
+          - { case: gbrain, line: 1 }
+          - { case: ardia, line: 1 }
+          - { case: gbrain, line: 2 }
+          - { case: gbrain, line: 3 }
+          - { case: ardia, line: 2 }
+          - { case: ardia, line: 3 }
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - *key
+      - *built
+      - *sum
+      - run: blind/replay.sh built/${{ matrix.case }} ${{ matrix.line }}
 
   # Row 5 of the blind test once more, after the hunts and outside their count. What does its test do on one processor
   # without badluck? And in badluck's machine, at which moment is it decided that it fails?

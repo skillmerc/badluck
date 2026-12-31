@@ -58,6 +58,34 @@ and its message. The failure was on Linux x86-64, and most runs pass. None of th
 alone, without network, in five seconds or less. Nobody there has named the cause. To be on this list is no judgement on
 a project.
 
+## What the hour gave
+
+[The hunts](https://github.com/skillmerc/badluck/actions/runs/52943468678) ran on 31 December 2026 with virtax 0.1.29,
+each on a machine of its own.
+
+| | Project | Futures in the hour | Failed | With the message of the issue | The first of these | Again in 100 of 100 clones, after a new boot |
+|---|---|--:|--:|--:|---|---|
+| 1 | vLLM-Omni | 7,702 | 0 | 0 | none | **not found** |
+| 2 | Apache Pulsar | 868 | 1 | 1 | future 414, after 1,822 s | not measured yet |
+| 3 | gbrain | 323 | 4 | 4 | future 22, after 302 s | not measured yet |
+| 4 | Ardia | 9,374 | 24 | 22 | future 806, after 361 s | not measured yet |
+| 6 | Pydantic AI | 751 | 0 | 0 | none | **not found** |
+
+Row 3 compares a measured time with a limit. A pause that is long enough is all it takes to fail there. Two of Ardia's
+failures had another message, "busy for ever". They do not count.
+
+**So far no row counts as found.** The second half of "found" could not be measured in these jobs, and the fault is
+ours. After its hour badluck makes the first line shorter and explains it. Our script [hunt.sh](hunt.sh) left it less
+than 20 minutes for that, and then stopped it too hard: badluck could not remove its machines any more. They held the
+memory, and the replays were refused with "no worker has room for the machine". Only the last step of the script still
+had room. In it the first line of rows 2, 3 and 4 lived once more after a new boot, in one clone, and failed with the
+message of the issue.
+
+This one check now runs in jobs of its own, one for each line, each on a new machine: the same build, the same kernel,
+the same virtax, the line word for word from the log of the hunt ([lines](lines)), 100 clones. Nobody hunts again. The
+first line of a row decides, and what comes out stands. A job starts again only if GitHub's machine is lost or cannot
+be set up. The outcome will stand here, whatever it is.
+
 ## The cases
 
 A case is written as badluck's README says: `run` sets things up, calls `point`, does what is tested, and ends with 0 if
@@ -96,8 +124,8 @@ difference from the project's CI that we know of.
 ## Run it yourself
 
 [`measure`](../.github/workflows/measure.yml) does it on GitHub's machines: first its part "blind-stand", then
-"blind-hunt". With a virtax of your own, on a Linux machine with Docker that you can throw away, because the recipes
-install what they need:
+"blind-hunt", and "blind-replay" for the lines in [lines](lines). With a virtax of your own, on a Linux machine with
+Docker that you can throw away, because the recipes install what they need:
 
 ```sh
 blind/build.sh gbrain built/gbrain   # Ardia has to be built on Ubuntu 24.04
@@ -107,4 +135,5 @@ badluck hunt built/gbrain --minutes 60 --all
 
 ## The result
 
-The hunts have not begun.
+All five hunts are over, see [what the hour gave](#what-the-hour-gave). The result stands here when the check of 100
+clones is done.
