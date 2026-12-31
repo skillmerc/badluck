@@ -10,7 +10,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Never more than four machines at once: first `code` and `kernel`, and then `tests`, two for `images` and `action`.
+# Never more than three machines at once: first `code` and `kernel`, then two for `images` and beside them `tests` and,
+# after it, `action`.
 jobs:
   code:
     runs-on: ubuntu-26.04
@@ -66,7 +67,7 @@ jobs:
 
   action:
     name: as a step of any workflow
-    needs: [code, kernel]
+    needs: [code, kernel, tests]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:

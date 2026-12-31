@@ -4,17 +4,20 @@
 #   runs-on: ubuntu-26.04
 #   steps:
 #     - uses: actions/checkout@v5
-#     - uses: skillmerc/badluck@main
+#     - uses: skillmerc/badluck@v0.2.0
 #       with: { case: tests/my-case }
-name: badluck
-description: Look for a future in which a test fails, and explain it
+name: "badluck: make a flaky test fail every time"
+description: Flaky test? badluck hunts for the moment in which it fails and gives you one line that brings it back every time
+branding:
+  icon: crosshair
+  color: orange
 inputs:
   case:
     description: the directory of the test, with a program "run" in it
     required: true
   minutes:
-    description: the longest that the hunt may take
-    default: "10"
+    description: the longest that the hunt may take. It ends at the first failure
+    default: "60"
 runs:
   using: composite
   steps:
@@ -22,7 +25,7 @@ runs:
       shell: bash
       run: sudo chmod 666 /dev/kvm && "$GITHUB_ACTION_PATH/ci/virtax-up.sh"
       env:
-        VIRTAX_RELEASE: 0.1.28
+        VIRTAX_RELEASE: 0.1.29
     - name: Install badluck
       shell: bash
       run: python3 -m venv ~/badluck && ~/badluck/bin/pip install -q -c "$GITHUB_ACTION_PATH/ci/tested-with.txt" "$GITHUB_ACTION_PATH"

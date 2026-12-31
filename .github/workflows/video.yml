@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  VIRTAX_RELEASE: 0.1.28
+  VIRTAX_RELEASE: 0.1.29
   PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
   TOOLS: https://github.com/asciinema
 

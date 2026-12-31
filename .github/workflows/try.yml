@@ -5,12 +5,12 @@ name: try it
 on:
   workflow_dispatch:
     inputs:
-      minutes: { description: "the longest that a hunt may take", default: "30" }
+      minutes: { description: "the longest that a hunt may take", default: "60" }
 permissions:
   contents: read
 env:
   # what this was tested with last
-  VIRTAX_RELEASE: 0.1.28
+  VIRTAX_RELEASE: 0.1.29
   PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
   MINUTES: ${{ inputs.minutes }}
 
@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 3  # with the job above that makes four machines at once
+      max-parallel: 2  # with the job above that makes three machines at once
       matrix:
         example: [sqlite-wal-reset, postgres-serializable, glibc-lost-wakeup, mkdir-lock, parallel-install]
     steps:
