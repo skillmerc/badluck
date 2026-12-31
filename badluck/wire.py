@@ -90,12 +90,6 @@ class Lesson:
     since: int
     until: int
 
-    def arrivals(self, place: Place) -> int:
-        """How often the task came to one of the places. For memory in a long run that is an estimate."""
-        if place.call >= 0:
-            return place.seen
-        return min(1000, self.end.nanos // max(1, self.until - self.since)) * place.seen
-
 
 @dataclass(frozen=True, slots=True)
 class Event:

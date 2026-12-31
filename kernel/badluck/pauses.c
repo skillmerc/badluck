@@ -185,7 +185,7 @@ void bl_disarm(void)
  */
 bool bl_arrives(struct bl_arrivals *last, const struct pt_regs *regs)
 {
-	u64 state = bl_mix(bl_registers(regs), bl.logged);
+	u32 state = bl_mix(bl_registers(regs), bl.logged);
 	int i;
 
 	for (i = 0; i < BL_STATES; i++)

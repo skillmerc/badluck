@@ -21,8 +21,7 @@ static bool within(u64 pfn, const void *from, const void *to)
 static bool counts(u64 pfn)
 {
 	return pfn_valid(pfn) && page_is_ram(pfn) &&
-	       !within(pfn, &bl, &bl + 1) && !within(pfn, bl_log, bl_log + BL_LOG) &&
-	       !within(pfn, bl_places, bl_places + BL_PLACES);
+	       !within(pfn, &bl, &bl + 1) && !within(pfn, bl_log, bl_log + BL_LOG);
 }
 
 static u64 hash_page(u64 pfn)

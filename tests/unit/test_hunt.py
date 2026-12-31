@@ -1,24 +1,34 @@
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import cast
 
 import virtax
 
 from badluck.future import MOST_PAUSES, Future
-from badluck.hunt import Hunt, Terrain, plan
+from badluck.hunt import Hunt, Terrain, plain, plan
 from badluck.lab import Lab
 from badluck.wire import End, Lesson, Place, Silent, Spot
 
 PLACES = tuple(Place(100 + n % 3, 2, 0x400000 + n, 256 * n, n, n + 1, 1, Spot("/case/x", n), "x") for n in range(40))
 TERRAIN = Terrain(PLACES, 30_000_000)
-NINE = "seed=9 rand=9 pauses=100.2:400000~0000*1+48,100.2:40000f~0f00*8+5772,102.2:400014~1400*13+2614"
-TEN = (
-    "seed=10 rand=10 pauses="
-    "any:400020~2000*10-28+1017,any:400006~0600*1-19+1017,any:40000f~0f00*1-19+1017,"
-    "any:400014~1400*1-19+1017,any:400015~1500*3-21+1017,any:400016~1600*2-20+1017,"
-    "any:40001e~1e00*8-26+1017,any:400025~2500*3-21+1017,any:400006~0600*1-55+363,"
-    "any:400007~0700*1-55+363,any:400010~1000*1-55+363,any:400014~1400*1-55+363,any:40001f~1f00*1-55+363"
+NINE = (
+    "seed=9 rand=9 pauses="
+    "any:400022~2200*1+508,any:400023~2300*1+508,any:400018~1800*1+508,any:40001c~1c00*4+508,"
+    "any:400006~0600*1+508,any:400014~1400*17+508,any:40001e~1e00*3+508,any:400004~0400*1+508,"
+    "any:40001d~1d00*4+508,any:40000a~0a00*1+508,any:400020~2000*2+508,any:400023~2300*1+508,"
+    "any:400013~1300*1+508,any:400024~2400*1+508,any:400004~0400*2+508,any:400008~0800*1+508,"
+    "any:400015~1500*1+508,any:400013~1300*16+508,any:40000f~0f00*6+508,any:400017~1700*1+508,"
+    "any:400026~2600*1+508,any:400018~1800*1+508,any:400027~2700*40+508,any:40001c~1c00*25+508,"
+    "any:400018~1800*1+508,any:40001a~1a00*7+508,any:400003~0300*1+508,any:400017~1700*4+508,"
+    "any:400027~2700*8+508,any:40001f~1f00*3+508,any:400008~0800*2+508,any:400003~0300*2+508"
+)
+TEN = "seed=10 rand=10 pauses=102.2:400020~2000*1+3178,100.2:400027~2700*9+16,100.2:40001b~1b00*22+337"
+TWENTY_TWO = (
+    "seed=22 rand=22 pauses="
+    "any:400007~0700*1-277+72,any:40000b~0b00*1-277+72,any:40001e~1e00*1-277+72,any:400022~2200*1-277+72,"
+    "any:400024~2400*1-277+72"
 )
 
 
@@ -26,6 +36,7 @@ def test_a_number_always_means_the_same_future() -> None:
     # Written down once: with a change here every number that is written down somewhere means something else.
     assert str(plan(9, TERRAIN)) == NINE
     assert str(plan(10, TERRAIN)) == TEN
+    assert str(plan(22, TERRAIN)) == TWENTY_TWO
 
 
 def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
@@ -33,7 +44,7 @@ def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
     futures = [plan(number, TERRAIN) for number in range(8, 2008)]
     pauses = [pause for future in futures for pause in future.pauses]
     single = [pause for pause in pauses if pause.pid]
-    assert 0.4 < sum(future.pauses[0].pid > 0 for future in futures) / len(futures) < 0.6
+    assert 0.2 < sum(future.pauses[0].pid > 0 for future in futures) / len(futures) < 0.3
     assert max(len(future.pauses) for future in futures) <= MOST_PAUSES
     assert {pause.address for pause in single} == {pause.address for pause in pauses if not pause.pid} == set(seen)
     assert all(
@@ -41,8 +52,21 @@ def test_pauses_are_where_and_as_long_as_they_may_be() -> None:
         for pause in single
     )
     assert all(5 <= pause.micros <= 10_000 for pause in pauses)
-    assert 0.5 < sum(pause.micros >= 300 for pause in pauses) / len(pauses) < 0.9
+    assert 0.5 < sum(pause.micros >= 300 for pause in single) / len(single) < 0.9
     assert all(pause.times * pause.micros <= 2 * 10_000 for pause in pauses)
+
+
+def test_in_every_other_future_whoever_comes_to_one_of_many_addresses_is_held_once() -> None:
+    futures = [plan(number, TERRAIN) for number in range(8, 2008)]
+    many = [
+        future.pauses
+        for future in futures
+        if len(future.pauses) == MOST_PAUSES and all(pause.pid == 0 and pause.times == 1 for pause in future.pauses)
+    ]
+    assert 0.45 < len(many) / len(futures) < 0.55
+    assert all(len({pause.micros for pause in pauses}) == 1 for pauses in many)
+    assert all(sum(pause.micros for pause in pauses) <= 2 * 30_000 for pauses in many)
+    assert {pause.address for pauses in many for pause in pauses} == {place.address for place in PLACES}
 
 
 def test_a_short_function_is_not_lost_among_long_ones() -> None:
@@ -71,8 +95,9 @@ def test_one_that_does_something_else_is_not_lost_among_many_that_do_the_same() 
 
 
 def test_the_first_futures_have_no_pauses() -> None:
-    assert all(not plan(number, TERRAIN).pauses for number in range(8))
-    assert [plan(number, TERRAIN).turns for number in range(8)] == [0, 4, 8, 16, 2, 4, 8, 16]
+    assert [plain(number) for number in range(5)] == [
+        *(Future(number, number, turns=turns) for number, turns in enumerate((0, 4, 8, 16, 0)))
+    ]
 
 
 def test_what_lessons_teach() -> None:
@@ -91,6 +116,20 @@ def test_what_lessons_teach() -> None:
     assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000)
 
 
+def test_arrivals_in_all_parts_of_a_run_are_added_and_others_estimated() -> None:
+    def seen(*parts: tuple[int, int, int]) -> int:
+        end = End("done", 0, 9, 9, 1000, "0" * 16, "0" * 16, "")
+        lessons = [
+            Lesson(end, (Place(100, 2, 0x40, 7, -1, times, 1, Spot("/case/x", 0x40), "x"),), since, until)
+            for times, since, until in parts
+        ]
+        return Terrain.of(lessons).places[0].seen
+
+    assert seen((3, 0, 1000), (5, 0, 1000), (4, 0, 1000)) == 5, "the same part"
+    assert seen((3, 0, 600), (5, 0, 700), (2, 600, 1000)) == 7
+    assert seen((3, 0, 100), (2, 500, 600)) == 25
+
+
 class Quick:
     """A lab, and a clone of it, in which every future ends well at once. A lesson sees 300 of its 1000 nanoseconds."""
 
@@ -105,7 +144,7 @@ class Quick:
 
     async def learn(self, future: Future, since: int) -> Lesson:
         self.learnt.append((future.seed, bool(future.pauses), since))
-        return Lesson(await self.run(future), PLACES, since, 300)
+        return Lesson(await self.run(future), PLACES, since, min(1000, since + 300))
 
 
 def test_a_hunt_ends_when_its_time_is_over() -> None:
@@ -126,16 +165,46 @@ def test_a_hunt_learns_from_all_parts_of_a_run_and_later_once_more_with_pauses()
     hunt = Hunt(cast(Lab, lab), cast(virtax.Point, None), workers=3)
 
     async def go() -> None:
-        async for _ in hunt.go(seconds=1000, most=5004):
+        async for _ in hunt.go(seconds=1000, most=5010):
             raise AssertionError("nothing fails here")
 
     asyncio.run(go())
-    assert hunt.lived == 5004
-    assert sorted(lab.learnt[:8]) == [(0, False, 0), *((n, False, 700 * n // 7) for n in range(1, 8))]
-    assert sorted(lab.learnt[8:]) == [
-        *((1000 + n, True, 700 * n // 7) for n in range(8)),
-        *((5000 + n, True, 700 * n // 7) for n in range(4)),
+    assert hunt.lived == 5010
+    assert sorted(lab.learnt[:16]) == [(n, False, n // 4 * 300) for n in range(16)]
+    assert sorted(lab.learnt[16:]) == [
+        *((1000 + n, True, n // 4 * 300) for n in range(16)),
+        *((5000 + n, True, n // 4 * 300) for n in range(10)),
     ]
+
+
+def test_a_run_that_is_too_long_to_be_watched_is_seen_here_and_there() -> None:
+    class Long(Quick):
+        async def learn(self, future: Future, since: int) -> Lesson:
+            return replace(await super().learn(future, since), until=since + 1)
+
+    lab = Long()
+
+    async def go() -> None:
+        async for _ in Hunt(cast(Lab, lab), cast(virtax.Point, None), workers=1).go(seconds=9, most=30):
+            raise AssertionError("nothing fails here")
+
+    asyncio.run(go())
+    assert [since for _, _, since in lab.learnt[::4]] == [0, 166, 333, 500, 666, 833]
+
+
+def test_a_run_that_one_lesson_can_watch_is_watched_twice() -> None:
+    class Short(Quick):
+        async def learn(self, future: Future, since: int) -> Lesson:
+            return replace(await super().learn(future, since), until=1000)
+
+    lab = Short()
+
+    async def go() -> None:
+        async for _ in Hunt(cast(Lab, lab), cast(virtax.Point, None), workers=1).go(seconds=9, most=1010):
+            raise AssertionError("nothing fails here")
+
+    asyncio.run(go())
+    assert [(number, since) for number, _, since in lab.learnt] == [(n, 0) for n in (*range(8), *range(1000, 1004))]
 
 
 def test_a_hunt_on_another_machine_lives_other_futures() -> None:
@@ -147,11 +216,11 @@ def test_a_hunt_on_another_machine_lives_other_futures() -> None:
             return await super().run(future)
 
     async def go() -> None:
-        async for _ in Hunt(cast(Lab, Lazy()), cast(virtax.Point, None), workers=2, start=500).go(seconds=9, most=12):
+        async for _ in Hunt(cast(Lab, Lazy()), cast(virtax.Point, None), workers=2, start=500).go(seconds=9, most=20):
             raise AssertionError("nothing fails here")
 
     asyncio.run(go())
-    assert sorted(lived) == [*range(8), *range(508, 512)]
+    assert sorted(lived) == [*range(16), *range(516, 520)]
 
 
 def test_a_clone_that_never_answers_does_not_end_a_hunt() -> None:

@@ -6,12 +6,14 @@ kernel side is kernel/badluck/places.c). And most bugs of this kind need one or 
 So a future is: some order of the tasks, some random numbers, and a few pauses, each at one of those addresses. In some
 futures the tasks also take turns, as if each had a processor of its own.
 
-Which task it has to be, and at which of its thousand visits, nobody knows. So in every other future it can be anybody,
-again and again, at a few addresses that are close to each other: much of what goes wrong does so between two accesses
-in one function.
+Which task it has to be, and at which of its thousand visits, nobody knows. So there are three kinds of futures. In
+one, a task is held here, another one there. In the next it can be anybody, again and again, at a few addresses that are
+close to each other: much of what goes wrong does so between two accesses in one function. And a large program has
+thousands of addresses, of which one matters. So in every other future whoever comes is held at many of them, once.
 
-A hunt that has found nothing after a while learns again, now with pauses: a program that is held up here and there
-goes other ways.
+One lesson can only watch so much, and what it has not seen no pause will ever hit. So the next ones go on from there
+until a whole run was seen. A hunt that has found nothing after a while learns again, now with pauses: a program that is
+held up here and there goes other ways.
 
 Everything follows from the number of the future: future 723 of a case is the same on every machine.
 """
@@ -20,11 +22,11 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
+from collections.abc import AsyncGenerator, Callable, Iterable, Iterator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 from functools import cached_property
-from itertools import count, pairwise, takewhile
+from itertools import pairwise, takewhile
 from math import log
 from typing import TypeVar
 
@@ -36,8 +38,10 @@ from .lab import Lab
 from .pool import at_a_time
 from .wire import End, Lesson, Place, Silent, Wire
 
-_LESSONS = 8  # the first futures have no pauses and learn where to put some
-_LEARN_AGAIN = 1000  # after so many futures, and then each time after five times as many
+_ROUND = 4  # so many lessons watch the same part of a run
+_MOST_ROUNDS = 6
+_LEARN_AGAIN = 1000  # after so many futures, and then each time after ...
+_MORE = 5  # ... times as many
 _MOST_PAUSES = 6
 _LONGEST = 3  # the longest pause is a third of a run, and at least half of them are not shorter than ...
 _SPREAD = 33  # ... a hundredth of it. The others are anything between that and ...
@@ -77,15 +81,27 @@ class Terrain:
 
     @classmethod
     def of(cls, lessons: Sequence[Lesson]) -> Terrain:
-        """`nanos` is of the first lessons, which have no pauses."""
+        """Each lesson has counted the arrivals in one part of a run, so these are added up. If parts are missing, what
+        happened there is estimated. `nanos` is of the first lessons, which have no pauses."""
         known: dict[tuple[int, int, int, int], Place] = {}
+        seen: dict[tuple[int, int, int, int], dict[int, int]] = {}
+        watched: dict[int, int] = {}
         for lesson in lessons:
+            watched[lesson.since] = max(watched.get(lesson.since, 0), lesson.until - lesson.since)
             for place in lesson.places:
                 if place.contested and place.code and place.call not in PRIVATE:
                     key = (place.pid, place.execs, place.address, place.code)
-                    before = known.get(key, place)
-                    known[key] = replace(before, seen=max(before.seen, lesson.arrivals(place)))
-        return cls(tuple(known[key] for key in sorted(known)), max(one.end.nanos for one in lessons[:_LESSONS]))
+                    known.setdefault(key, place)
+                    part = lesson.since if place.call < 0 else 0
+                    parts = seen.setdefault(key, {})
+                    parts[part] = max(parts.get(part, 0), place.seen)
+        nanos = max((lesson.end.nanos for lesson in lessons[:_ROUND]), default=0)
+        times = min(1000, max(1, nanos // max(1, sum(watched.values()))))
+        places = (
+            replace(known[key], seen=sum(seen[key].values()) * (times if known[key].call < 0 else 1))
+            for key in sorted(known)
+        )
+        return cls(tuple(places), nanos)
 
 
 def _stretches(addresses: list[list[Place]]) -> list[Stretch]:
@@ -114,15 +130,21 @@ def _length(terrain: Terrain, draw: Callable[[], float]) -> int:
     return int(_SHORTEST * (long / _SHORTEST) ** draw())
 
 
+def plain(number: int) -> Future:
+    """One of the first futures. They have no pauses and learn where to put some. Tasks that take turns meet more."""
+    return Future(number, number, turns=2 << number % _ROUND if number % _ROUND else 0)
+
+
 def plan(number: int, terrain: Terrain) -> Future:
     """Future `number` of a case."""
-    if number < _LESSONS:  # tasks that take turns meet at more places
-        return Future(number, number, turns=2 << number % 4 if number else 0)
     draw = random.Random(number).random  # of all of Random, only this is promised never to change
     turns = 2 << int(draw() * 4) if number % _TAKE_TURNS == _TAKE_TURNS - 1 else 0
     if not terrain.places:
         return Future(number, number, turns=turns)
-    if draw() < 0.5:
+    kind = draw()
+    if kind < 0.5:
+        pauses = list(_everywhere(terrain, draw))
+    elif kind < 0.75:
         pauses = [_somebody(terrain, draw) for _ in range(1 + int(draw() * _MOST_PAUSES))]
     else:
         pauses = [pause for _ in range(1 + int(draw() * _MOST_SPOTS)) for pause in _anybody(terrain, draw)]
@@ -136,8 +158,19 @@ def _one(of: Sequence[_T], draw: Callable[[], float]) -> _T:
 def _somebody(terrain: Terrain, draw: Callable[[], float]) -> Pause:
     """One task is held once."""
     place = _one(_one(_one(_one(terrain.kinds, draw), draw), draw), draw)
-    arrival = 1 + int(draw() * place.seen)
+    arrival = 1 + int(draw() * place.seen) if draw() < 0.5 else int((place.seen + 1) ** draw())  # early ones more often
     return Pause(place.pid, place.execs, place.address, place.code, arrival, _length(terrain, draw))
+
+
+def _everywhere(terrain: Terrain, draw: Callable[[], float]) -> Iterator[Pause]:
+    """Whoever comes to one of many addresses is held there once, everywhere as long. All of it takes two runs at most:
+    several tasks are held at the same time, and to some addresses nobody comes."""
+    stretches = [stretch for kind in terrain.kinds for stretch in kind]
+    micros = max(1, int(2 * terrain.nanos / 1000 / MOST_PAUSES * _SPREAD ** -draw()))
+    for _ in range(MOST_PAUSES):
+        tasks = _one(_one(stretches, draw), draw)
+        seen = min(_MOST_TIMES, sum(place.seen for place in tasks))
+        yield Pause(0, 0, tasks[0].address, tasks[0].code, int((seen + 1) ** draw()), micros)
 
 
 def _anybody(terrain: Terrain, draw: Callable[[], float]) -> Iterator[Pause]:
@@ -152,17 +185,6 @@ def _anybody(terrain: Terrain, draw: Callable[[], float]) -> Iterator[Pause]:
         seen = sum(place.seen for place in tasks)
         first = 1 + int(draw() * max(1, seen - times + 1))
         yield Pause(0, 0, tasks[0].address, tasks[0].code, first, micros, first + times - 1)
-
-
-def _parts() -> Iterator[tuple[range, bool]]:
-    """Which futures are lived together, and whether they are lessons. What these teach is for the parts after them."""
-    yield range(1), True
-    yield range(1, _LESSONS), True
-    first = _LESSONS
-    for again in (_LEARN_AGAIN * 5**n for n in count()):
-        yield range(first, again), False
-        first = again + _LESSONS
-        yield range(again, first), True
 
 
 class Hunt:
@@ -181,43 +203,70 @@ class Hunt:
         self._start = start
         self._begun = 0.0
         self._lessons: list[Lesson] = []
+        self._starts: list[int] = []  # of the parts of a run that the lessons watched
 
     async def go(self, *, seconds: float, most: int) -> AsyncGenerator[Found]:
         """Tell each future that fails as soon as it does. Ends after `seconds`, or when `most` futures were lived."""
         self._begun = time.monotonic()
-        for numbers, learns in _parts():
-            in_time = takewhile(lambda n: n < most and (n < _LESSONS or self._clock() < seconds), numbers)
-            async with aclosing(at_a_time(self._workers, (self._live(n, learns=learns) for n in in_time))) as ends:
+        first, again = 0, _LEARN_AGAIN
+        while True:
+            for since in self._parts():
+                async with aclosing(self._some(range(first, min(first + _ROUND, most)), since)) as failures:
+                    async for found in failures:
+                        yield found
+                first += _ROUND
+                if first >= most or (first >= 2 * _ROUND and self._clock() >= seconds):
+                    break
+            self.terrain = Terrain.of(self._lessons)
+            in_time = takewhile(lambda _: self._clock() < seconds, range(first, min(again, most)))
+            async with aclosing(self._some(in_time, None)) as failures:
+                async for found in failures:
+                    yield found
+            if again >= most or self._clock() >= seconds:
+                return
+            first, again = again, again * _MORE
+
+    def _parts(self) -> Iterator[int]:
+        """Where in a run the rounds of lessons begin to watch. Each goes on where the one before it could see no more,
+        until all of a run was seen. If that would take too many, they skip some of it. Later all of them once more."""
+        if self._starts:
+            yield from tuple(self._starts)
+            return
+        since = 0
+        for rounds in range(1, _MOST_ROUNDS + 1):
+            if since not in self._starts:
+                self._starts.append(since)
+            yield since
+            last = [lesson for lesson in self._lessons if lesson.since == since]
+            if all(lesson.until >= lesson.end.nanos for lesson in last):
+                if rounds > 1:
+                    return
+                since = 0
+            else:
+                end = max(lesson.end.nanos for lesson in last)
+                since = max(min(lesson.until for lesson in last), end * rounds // _MOST_ROUNDS)
+
+    def _some(self, numbers: Iterable[int], since: int | None) -> AsyncGenerator[Found]:
+        """Live these futures, as lessons if there is a `since`, and tell which fail."""
+
+        async def failures() -> AsyncGenerator[Found]:
+            async with aclosing(at_a_time(self._workers, (self._live(n, since) for n in numbers))) as ends:
                 async for found in ends:
                     if found:
                         yield found
-            if learns:
-                self.terrain = Terrain.of(self._lessons)
-            if numbers.stop >= most or (numbers.stop > _LESSONS and self._clock() >= seconds):
-                return
 
-    async def _learn(self, wire: Wire, future: Future, part: int) -> End:
-        """The first lesson shows how much of a run can be watched. If that is not all, each of the others watches
-        another part, from the first to the last."""
-        since = 0
-        if self._lessons:
-            missing = max(0, self._lessons[0].end.nanos - self._lessons[0].until)
-            since = missing * part // (_LESSONS - 1)
-        lesson = await wire.learn(future, since)
-        self._lessons.append(lesson)
-        return lesson.end
+        return failures()
 
-    async def _live(self, number: int, *, learns: bool) -> Found | None:
-        part = number % _LESSONS
-        if number >= _LESSONS:
+    async def _live(self, number: int, since: int | None) -> Found | None:
+        if since is not None and not self.terrain.places:
+            future = plain(number)
+        else:
             number += self._start
-        future = plan(number, self.terrain)
+            future = plan(number, self.terrain)
         try:
-            end = await self._lab.with_clone(
-                self._point, lambda wire: self._learn(wire, future, part) if learns else wire.run(future)
-            )
+            end = await self._lab.with_clone(self._point, lambda wire: self._run(wire, future, since))
         except Silent:
-            if not self._lessons:  # not even the first, which has no pauses
+            if not self._lessons:  # not even the first ones, which have no pauses
                 raise
             self.silent.append(future)
             return None
@@ -227,6 +276,13 @@ class Hunt:
             return None
         self.failed += 1
         return Found(number, future, end, self.seconds)
+
+    async def _run(self, wire: Wire, future: Future, since: int | None) -> End:
+        if since is None:
+            return await wire.run(future)
+        taught = await wire.learn(future, since)
+        self._lessons.append(taught)
+        return taught.end
 
     def _clock(self) -> float:
         return time.monotonic() - self._begun

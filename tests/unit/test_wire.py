@@ -66,8 +66,8 @@ def test_a_run_that_is_stopped_on_its_way() -> None:
     assert moment == Moment(474, 8185942, 107, 18, "my shop", (Spot("/case/sqlite3", 0xB1B5C),))
 
 
-@pytest.mark.parametrize(("learnt", "until", "times"), [(0, 29852824, 1), (11_000_000, 11_000_000, 29)])
-def test_a_lesson(learnt: int, until: int, times: int) -> None:
+@pytest.mark.parametrize(("learnt", "until"), [(0, 29852824), (11_000_000, 11_000_000)])
+def test_a_lesson(learnt: int, until: int) -> None:
     answer = (
         b"@bl place 107.3 4b1b5c a03f -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
         b"@bl place 9.1 40 0001 3 1 0 40 ? my prog\n@bl places end learnt=%d\n" % learnt
@@ -78,7 +78,6 @@ def test_a_lesson(learnt: int, until: int, times: int) -> None:
     call = Place(9, 1, 0x40, 1, 3, 1, 0, Spot("?", 0x40), "my prog")
     assert lesson.places == (memory, call)
     assert (lesson.end.nanos, lesson.since, lesson.until) == (29852824, 10_000_000, until)
-    assert (lesson.arrivals(memory), lesson.arrivals(call)) == (18 * times, 1), "what was not watched is estimated"
 
 
 def test_events() -> None:

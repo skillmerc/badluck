@@ -13,7 +13,7 @@
 #define BL_TRIP		1000		/* ns that a trip into the kernel takes */
 #define BL_LINE		4096
 #define BL_LOG		(1 << 18)
-#define BL_PLACES	(1 << 14)
+#define BL_PLACES	(1 << 17)
 #define BL_FRAMES	12
 #define BL_STATES	8
 
@@ -49,22 +49,8 @@ struct bl_stack {
 
 /* The last arrivals of a task at an address: see bl_arrives. */
 struct bl_arrivals {
-	u64	states[BL_STATES];
+	u32	states[BL_STATES];
 	u32	next;
-};
-
-/* An address at which a task meets others: see places.c. */
-struct bl_place {
-	u64	ip;
-	u32	pid;
-	u32	execs;		/* the task's self_exec_id: which program it runs */
-	u16	code;		/* a sum of the code there */
-	s32	nr;		/* the system call, -1 for memory */
-	u32	seen;		/* how often the task arrived there */
-	u32	contested;	/* and how often its order with others mattered */
-	struct bl_arrivals last;
-	char	comm[TASK_COMM_LEN];
-	struct bl_spot spot;
 };
 
 /*
@@ -153,7 +139,6 @@ struct bl_state {
 
 extern struct bl_state bl;
 extern struct bl_entry bl_log[BL_LOG];
-extern struct bl_place bl_places[BL_PLACES];
 
 static __always_inline u64 bl_mix(u64 h, u64 v)
 {
@@ -234,7 +219,7 @@ void bl_print_pauses(void);
 void bl_forget_places(void);
 void bl_count_call(struct pt_regs *regs, int nr);
 void bl_count_access(struct pt_regs *regs, u64 address, bool writes);
-void bl_print_places(void);
+void bl_print_places(bool all);
 
 /* processor.c */
 bool bl_processor_will_do(void);

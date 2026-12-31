@@ -223,7 +223,7 @@ static void obey(u64 *rand)
 		} else if (!strcmp(line, "pauses")) {
 			bl_print_pauses();
 		} else if (!strcmp(line, "places")) {
-			bl_print_places();
+			bl_print_places(!strcmp(rest, "all"));
 		} else if (!strcmp(line, "mem")) {
 			if (sscanf(rest, "%llx %llx %llx", &a, &b, &c) == 3 && c)
 				bl_print_memory(a, b, c);
