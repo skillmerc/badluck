@@ -8,7 +8,7 @@ on:
       part:
         description: What to measure. "loops" is the only part without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-row-5]
         required: true
       cases:
         description: for the blind test, the cases of blind/cases
@@ -215,3 +215,33 @@ jobs:
       - *built
       - *sum
       - run: blind/hunt.sh built/${{ matrix.case }} blind/cases/${{ matrix.case }}/message
+
+  # Row 5 of the blind test once more, after the hunts and outside their count. What does its test do on one processor
+  # without badluck? And in badluck's machine, at which moment is it decided that it fails?
+  blind-row-5:
+    name: blind, ${{ matrix.case }} on one processor
+    if: inputs.part == 'blind-row-5'
+    needs: kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        case: [chatto]
+    steps:
+      - *checkout
+      - *badluck
+      - *frozen
+      - *key
+      - *built
+      - *sum
+      - run: blind/alone.sh built/chatto
+      - name: The same on one processor
+        run: |
+          for _ in $(seq 20); do
+            if docker run --rm --network none --cpuset-cpus 0 alone-chatto ./run > said 2>&1; then echo passed
+            else tail -n 1 said; fi
+          done | tee runs
+          echo "Without badluck, on one processor: $(grep -c '^passed$' runs) of 20 passed" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - run: badluck replay built/chatto "seed=0 rand=0" --times 100 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: badluck explain built/chatto "seed=0 rand=0"
