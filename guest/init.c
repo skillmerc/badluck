@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only OR GPL-2.0-only
 /*
  * The first program in a badluck machine, and the command "point".
  *
