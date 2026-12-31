@@ -9,8 +9,9 @@ run() { # the command in front, the test: how many of N runs fail, one process f
     END { printf "%d of %d", c, n; if (f) printf ", first in run %d", f }'
 }
 race() { # the test: in how many of N runs does the race detector report a race? A new process for each run, as with
-  # go test -race, because within one process it reports the same race only once
-  for _ in $(seq "$N"); do ./race.test -test.run "^$1\$" 2>&1 | grep -c 'WARNING: DATA RACE'; done | awk '
+  # go test -race, because within one process it reports the same race only once. Without GORACE each start sleeps for a
+  # second at its end
+  for _ in $(seq "$N"); do GORACE=atexit_sleep_ms=0 ./race.test -test.run "^$1\$" 2>&1 | grep -c 'WARNING: DATA RACE'; done | awk '
     { n++; if ($1 > 0) { c++; if (!f) f = n } }
     END { printf "%d of %d", c, n; if (f) printf ", first in run %d", f }'
 }
