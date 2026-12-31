@@ -91,7 +91,7 @@ difference from the project's CI that we know of.
 | [gbrain](cases/gbrain) | `oven/bun:1.4.4-slim`, 2048 MiB | `bunfig.toml` has one more entry in our copy: the file that calls `point`. The project's CI has the test's database ready in a file. Here the test's own set-up makes it, before `point`. |
 | [ardia](cases/ardia) | `ubuntu:24.04`, 2048 MiB | The project's CI runs its tests in a session of D-Bus, with a keyring that is open. Here is neither. The libraries that the test needs and the image does not have are beside it. |
 | [chatto](cases/chatto) | `ubuntu:26.04`, 1024 MiB | Go is told that it has 4 processors, with `-test.cpu 4`, for the same reason as Java. |
-| [pydantic](cases/pydantic) | `python:3.14-slim`, 2048 MiB | Python packages that the test does not load, and files with such long names, are left out as with omni. The project's CI runs its tests under `coverage`. Here nothing measures them. |
+| [pydantic](cases/pydantic) | `python:3.14-slim`, 2048 MiB | 40 files with such long names, recordings for other tests, are left out as with omni. The project's CI runs its tests under `coverage`. Here nothing measures them. |
 
 ## Run it yourself
 

@@ -17,5 +17,12 @@ S
 )
 docker run --rm -v "$out:/case" -w /case/repo "$image" bash -euo pipefail -c "$install"
 sudo chown -R "$(id -u):$(id -g)" "$out"
+# slim.sh throws away packages here that nobody has to: all together have 300 MB. And logfire_api, which the test needs,
+# is among them: it puts logfire in its own place when it is loaded. So all of them are put back
+packages=$out/venv/lib/python3.14/site-packages all=$(mktemp -d)
+cp -r "$packages/." "$all/"
 "$blind/python/slim.sh" "$out" "$image"
 sudo chown -R "$(id -u):$(id -g)" "$out"
+for one in "$all"/*; do
+  [ -e "$packages/${one##*/}" ] || cp -r "$one" "$packages/"
+done
