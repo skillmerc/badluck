@@ -23,5 +23,13 @@ S
 )
 docker run --rm -v "$out:/case" -w /case/repo -e UV_LINK_MODE=copy "$image" bash -euo pipefail -c "$install"
 sudo chown -R "$(id -u):$(id -g)" "$out"
+# slim.sh goes by the file of each module that was loaded. A package that is a bare folder has none, such as
+# tiktoken_ext, without which nothing starts. So these folders are put back
+packages=$out/venv/lib/python3.12/site-packages folders=$(mktemp -d)
+find "$packages" -mindepth 1 -maxdepth 1 -type d ! -name '*.*' ! -name __pycache__ \
+  ! -exec test -e {}/__init__.py \; -exec cp -r {} "$folders/" \;
 "$blind/python/slim.sh" "$out" "$image"
 sudo chown -R "$(id -u):$(id -g)" "$out"
+for folder in "$folders"/*; do
+  [ -e "$packages/${folder##*/}" ] || { cp -r "$folder" "$packages/" && echo "put back: ${folder##*/}"; }
+done
