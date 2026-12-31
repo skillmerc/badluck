@@ -5,6 +5,22 @@ that moment in a whole Linux machine, and gives it to you as one line of text. T
 AMD and on Intel, as often as you like. It is built on [virtax](https://github.com/boxd-sh/virtax): one point of a
 running machine, and a clone of it for every future.
 
+> **Known fault in this version.** "As often as you like" is not true for every test yet. In two of the four examples
+> below, some lines that had failed in the hunt did not fail again after a new boot. All 100 clones of such a line still
+> did the same, but the test passed. It was 31 of 40 lines of [`mkdir-lock`](examples/mkdir-lock/run) in [one
+> run](https://github.com/skillmerc/badluck/actions/runs/52754561798), and 1 of 81 of `mkdir-lock` and 2 of 81 of
+> [`parallel-install`](examples/parallel-install/run) in
+> [another](https://github.com/skillmerc/badluck/actions/runs/52741340105). The first future that fails can also have
+> another number than the table below says: in the first of these runs it was 122 for `mkdir-lock`, not 547. Linux does
+> some work of its own, how far it
+> is with that depends on the boot, and in this version a test can notice. The shop with SQLite and the thread pool did
+> not have this fault: 17 of 17 and 8 of 8 lines failed again in the same two runs. The branch
+> [next](https://github.com/skillmerc/badluck/tree/next) has the mend, but no kernel to download yet. Until it has one,
+> type `git checkout -q 6782bae` right after `cd badluck`: that is the mend with a kernel that is released. A line from
+> this version means another future there. In [a run of that
+> branch](https://github.com/skillmerc/badluck/actions/runs/52829857073) all 40 lines that were tried of each of the two
+> failed again. The next release will have it.
+
 For example, a shop keeps its books in SQLite 3.51.2. One program sells. Another copies the write-ahead log into the
 database now and then. Once in a very long while, sales that were committed are gone, and SQLite says that the database
 is fine.
