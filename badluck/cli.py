@@ -68,7 +68,7 @@ async def _explain(lab: Lab, case: Case, point: virtax.Point, future: Future, wo
 
 async def _hunt(args: argparse.Namespace) -> int:
     async with _lab_at_point(args) as (lab, case, point):
-        hunt = Hunt(lab, point, workers=args.workers)
+        hunt = Hunt(lab, point, workers=args.workers, start=args.start)
         first: Found | None = None
         async with _news(hunt), aclosing(hunt.go(seconds=args.minutes * 60, most=args.futures)) as failures:
             async for found in failures:
@@ -80,6 +80,11 @@ async def _hunt(args: argparse.Namespace) -> int:
                 if not args.all:
                     break
         print(f"{hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed.", flush=True)
+        if hunt.silent:
+            print(
+                f"{len(hunt.silent)} more gave no answer for minutes. The first of them:\n  {hunt.silent[0]}",
+                flush=True,
+            )
         for why, count in lab.lost.items():
             print(f"{count} machines were lost on the way, and others took their place: {why}", flush=True)
         if not first:
@@ -108,7 +113,7 @@ async def _news(hunt: Hunt) -> AsyncIterator[None]:
                 memory = sum(place.call < 0 for place in hunt.terrain.places)
                 print(
                     f"  tasks meet at {len(hunt.terrain.places)} places, {memory} of them in memory,"
-                    f" at {sum(map(len, hunt.terrain.kinds))} addresses. A run takes {hunt.terrain.nanos / 1e6:.0f} ms",
+                    f" at {hunt.terrain.addresses} addresses. A run takes {hunt.terrain.nanos / 1e6:.0f} ms",
                     flush=True,
                 )
                 told = True
@@ -173,6 +178,7 @@ def _parser() -> argparse.ArgumentParser:
     on_a_case(one, 100)
     one.add_argument("--minutes", type=float, default=10.0, help="give up after this time")
     one.add_argument("--futures", type=int, default=10**9, help="give up after so many futures")
+    one.add_argument("--start", type=int, default=0, help="number of the first future: another one on each machine")
     one.add_argument("--all", action="store_true", help="go on after the first failure")
 
     one = command("replay", _replay, "Live one future again. Exit status 1: it fails, 2: two runs of it differ.")

@@ -130,14 +130,15 @@ def story(future: Future, held: Sequence[Held], events: Sequence[Event], symbols
     )
     just_before = {event.number + 1: event for event in events if event.kind == "exit" and event.call >= 0}
     for pause, what in began:
-        who = f"{what.program} (task {what.pid or pause.pid})"
+        task = what.pid or pause.pid
+        who = f"{what.program} (task {task})"
         call = just_before.get(what.event)
         after = f"comes back from {name_of(call.call)} and " if call and call.address == pause.address else ""
         halfway = " between reading and writing" * what.halfway
         yield f"{_millis(what.nanos)}  {who} {after}loses the processor for {pause.micros / 1000:g} ms{halfway}, in"
         yield from symbols.stack(what.stack)
         until = what.nanos + pause.micros * 1000
-        yield from _shortened(_turns(e for e in events if what.nanos <= e.nanos <= until and e.pid != (what.pid or pause.pid)))
+        yield from _shortened(_turns(e for e in events if what.nanos <= e.nanos <= until and e.pid != task))
         yield f"{_millis(until)}  {who} goes on"
     for pause, what in zip(future.pauses, held, strict=True):
         if not what.stack:
