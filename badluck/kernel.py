@@ -7,8 +7,8 @@ import os
 import urllib.request
 from pathlib import Path
 
-_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-5/badluck-boot.raw"
-_SHA256 = "33d9c5aa7960ed6277f9224cc94ead991a8570f6f1334b1c0064dda4477e4703"
+_URL = "https://github.com/skillmerc/badluck/releases/download/kernel-6/badluck-boot.raw"
+_SHA256 = "0" * 64  # kernel-6 is not out yet: until then give a boot disk, as CI does
 
 
 def boot_disk(given: Path | None, *, url: str = _URL, sha256: str = _SHA256) -> Path:
