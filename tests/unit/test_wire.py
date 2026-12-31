@@ -69,15 +69,16 @@ def test_a_run_that_is_stopped_on_its_way() -> None:
 @pytest.mark.parametrize(("learnt", "until"), [(0, 29852824), (11_000_000, 11_000_000)])
 def test_a_lesson(learnt: int, until: int) -> None:
     answer = (
-        b"@bl place 107.3 4b1b5c a03f -1 18 11 b1b5c /case/sqlite3 sqlite3\n"
-        b"@bl place 9.1 40 0001 3 1 0 40 ? my prog\n@bl places end learnt=%d\n" % learnt
+        b"@bl name 0 0 ?\n@bl name 7 400000 /case/my sqlite3\n@bl name 21 sqlite3\n@bl name 22 my prog\n"
+        b"@bl at 107.3 4b1b5c a03f -1 18 11 7 21\n@bl at 9.1 40 1 3 1 0 0 22\n"
+        b"@bl places end used=2 lost=5 learnt=%d\n" % learnt
     )
     lesson, asked = ask([RUN, answer], lambda wire: wire.learn(Future(3, 4), 10_000_000))
     assert asked == b"run seed=3 rand=4 learn=10000000\n"
-    memory = Place(107, 3, 0x4B1B5C, 0xA03F, -1, 18, 11, Spot("/case/sqlite3", 0xB1B5C), "sqlite3")
+    memory = Place(107, 3, 0x4B1B5C, 0xA03F, -1, 18, 11, Spot("/case/my sqlite3", 0xB1B5C), "sqlite3")
     call = Place(9, 1, 0x40, 1, 3, 1, 0, Spot("?", 0x40), "my prog")
     assert lesson.places == (memory, call)
-    assert (lesson.end.nanos, lesson.since, lesson.until) == (29852824, 10_000_000, until)
+    assert (lesson.end.nanos, lesson.since, lesson.until, lesson.lost) == (29852824, 10_000_000, until, 5)
 
 
 def test_events() -> None:

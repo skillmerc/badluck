@@ -16,14 +16,14 @@
 
 #define PROBES		64	/* after so many places that are taken, one is not counted */
 #define NAMES		(1 << 9)
+#define NAME_LEN	80
 #define VISITS		(1 << 20)
 
 /* An address at which a task meets others. */
 struct bl_place {
 	u64	ip;
-	u64	offset;		/* of the address in ... */
-	u16	file;		/* ... this file, a number in names[] */
-	u16	comm;		/* another one: the program */
+	u16	file;		/* the code's, and how far it was moved: a number in names[] */
+	u16	comm;		/* the same for the program */
 	u16	code;		/* a sum of the code there */
 	s16	nr;		/* the system call, -1 for memory */
 	u32	pid;
@@ -34,7 +34,7 @@ struct bl_place {
 };
 
 static struct bl_place places[BL_PLACES];
-static char names[NAMES][sizeof_field(struct bl_spot, file)];
+static char names[NAMES][NAME_LEN];	/* the first is for those that found no room */
 static u32 lost;	/* accesses at places for which there was no room */
 
 /* Where a task was last at some word of memory, and where another one was. Numbers in places[], 0 for none. */
@@ -51,17 +51,25 @@ static struct bl_visit {
 
 static u16 name(const char *text)
 {
-	u32 i, first = full_name_hash(NULL, text, strlen(text));
+	u32 i, first = full_name_hash(NULL, text, strlen(text)) % NAMES;
 
-	for (i = 0; i < NAMES; i++) {
-		char *here = names[(first + i) % NAMES];
-
-		if (!*here)
-			strscpy(here, text, sizeof(names[0]));
-		if (!strcmp(here, text))
-			return (first + i) % NAMES;
+	for (i = first ?: 1; i < NAMES; i++) {
+		if (!*names[i])
+			strscpy(names[i], text, NAME_LEN);
+		if (!strcmp(names[i], text))
+			return i;
 	}
 	return 0;
+}
+
+static u16 name_file(unsigned long ip)
+{
+	static struct bl_spot spot;
+	static char text[NAME_LEN];
+
+	bl_find_spot(&spot, ip);
+	scnprintf(text, sizeof(text), "%llx %s", ip - spot.offset, spot.file);
+	return name(text);
 }
 
 static struct bl_place *find_place(u32 pid, u32 execs, u64 ip)
@@ -84,7 +92,6 @@ static struct bl_place *find_place(u32 pid, u32 execs, u64 ip)
 static struct bl_place *count(struct pt_regs *regs, int nr)
 {
 	struct bl_place *place = find_place(current->pid, current->self_exec_id, regs->ip);
-	static struct bl_spot spot;
 
 	if (!place || !bl_arrives(&place->last, regs))
 		return place;
@@ -95,9 +102,7 @@ static struct bl_place *count(struct pt_regs *regs, int nr)
 		place->code = bl_sum_code(regs->ip);
 		place->nr = nr;
 		place->comm = name(current->comm);
-		bl_find_spot(&spot, regs->ip);
-		place->offset = spot.offset;
-		place->file = name(spot.file);
+		place->file = name_file(regs->ip);
 	}
 	return place;
 }
@@ -156,22 +161,26 @@ void bl_forget_places(void)
 	memset(places, 0, sizeof(places));
 	memset(visits, 0, sizeof(visits));
 	memset(names, 0, sizeof(names));
+	strscpy(names[0], "0 ?", NAME_LEN);
 	lost = 0;
 }
 
-/* Those where the order mattered, or @all */
+/* Those where the order mattered, or @all. They can be many and the wire is slow, so each name is said once. */
 void bl_print_places(bool all)
 {
 	u32 i, used = 0;
 
+	for (i = 0; i < NAMES; i++)
+		if (*names[i])
+			bl_print("@bl name %u %s\n", i, names[i]);
 	for (i = 0; i < BL_PLACES; i++) {
 		struct bl_place *place = &places[i];
 
 		used += !!place->seen;
 		if (place->contested || (all && place->seen))
-			bl_print("@bl place %u.%u %llx %04x %d %u %u %llx %s %s\n", place->pid,
-				 place->execs, place->ip, place->code, place->nr, place->seen,
-				 place->contested, place->offset, names[place->file], names[place->comm]);
+			bl_print("@bl at %u.%u %llx %x %d %u %u %u %u\n", place->pid, place->execs,
+				 place->ip, place->code, place->nr, place->seen, place->contested,
+				 place->file, place->comm);
 	}
 	bl_print("@bl places end used=%u lost=%u learnt=%llu\n", used, lost, bl.learnt);
 }

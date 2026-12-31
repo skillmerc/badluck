@@ -8,7 +8,9 @@
  * them. So a page that only one task ever came to, and that many times, stays
  * open until another task runs. And only so many accesses are watched closely,
  * from a moment on that the host names (learn=<ns>). Before and after it a page
- * stays open at once: then we only see who comes to it first.
+ * stays open at once: then we only see who comes to it first after another task
+ * ran. In a long run even that adds up, so it has an end too. From there on a
+ * page is opened for good.
  *
  * None of this is an event or takes any of the machine's time: a run has the
  * same trace with it and without.
@@ -21,6 +23,7 @@
 #include "internal.h"
 
 #define CLOSELY		(1 << 20)	/* so many accesses are watched closely */
+#define LOOSELY		(1 << 18)	/* so many first ones before that, and after it */
 #define MANY		(1 << 12)	/* times */
 
 /* Who came to a page, and how many times. */
@@ -38,6 +41,8 @@ static struct {
 } kept;
 
 static u32 watched;	/* closely */
+static u32 glimpsed;	/* before that, or after it */
+static bool early;	/* it is still before that */
 
 /*
  * All threads of a process can reach what it can write. Code is left out: it
@@ -107,18 +112,25 @@ static void close_memory(struct mm_struct *mm)
 	flush_tlb_local();
 }
 
-/* Begin to watch. Only one task runs at a time, so all lists hold still. */
-void bl_watch(void)
+/* Only one task runs at a time, so all lists hold still. */
+static void close_all(void)
 {
 	struct task_struct *p;
 
-	bl_forget_places();
-	memset(guests, 0, sizeof(guests));
-	watched = 0;
-	bl.learnt = 0;
 	for_each_process(p)
 		if (p->mm)
 			close_memory(p->mm);
+}
+
+void bl_watch(void)
+{
+	bl_forget_places();
+	memset(guests, 0, sizeof(guests));
+	watched = 0;
+	glimpsed = 0;
+	early = true;
+	bl.learnt = 0;
+	close_all();
 }
 
 /* A process has a second thread now. */
@@ -135,11 +147,20 @@ static void close_kept(void)
 	flush_tlb_local();
 }
 
-/* The running task is on its way to user space. Is it another than last time? */
+/*
+ * The running task is on its way to user space. Is it another than last time?
+ * And is it time to watch closely?
+ */
 void bl_change_guest(void)
 {
 	if (kept.count && kept.task != current)
 		close_kept();
+	if (bl.learn && early && bl.now - bl.began >= bl.learn) {
+		early = false;
+		if (glimpsed >= LOOSELY)
+			close_all();
+		glimpsed = 0;
+	}
 }
 
 /* The running task leaves its memory, which others may still use. */
@@ -154,8 +175,6 @@ static bool may_stay(u64 pfn)
 {
 	struct bl_guest *guest = &guests[pfn % ARRAY_SIZE(guests)];
 
-	if (bl.learnt || bl.now - bl.began < bl.learn)
-		return true;
 	if (++watched == CLOSELY)
 		bl.learnt = bl.now - bl.began;
 	if (!guest->pid)
@@ -203,7 +222,10 @@ bool bl_was_closed(struct pt_regs *regs, unsigned long address, bool writes)
 	if (vma && is_watched(current->mm, vma->vm_flags)) {
 		pfn = pte_pfn(*pte);
 		bl_count_access(regs, PFN_PHYS(pfn) | offset_in_page(address), writes);
-		if (may_stay(pfn)) {
+		if (early || bl.learnt) {
+			if (glimpsed++ < LOOSELY)
+				keep_open(address);
+		} else if (may_stay(pfn)) {
 			keep_open(address);
 		} else {
 			open_once(address);

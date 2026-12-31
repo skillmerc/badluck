@@ -110,24 +110,27 @@ def test_what_lessons_teach() -> None:
     terrain = Terrain.of(
         [
             Lesson(first, (place(fcntl, 3, 1), place(getpid, 9, 9, 0x50), place(memory, 2, 0, 0x60)), 0, 5_000_000),
-            Lesson(second, (place(fcntl, 8, 4), place(memory, 5, 5, 0x30), place(fcntl, 9, 9, code=0)), 0, 7_000_000),
+            Lesson(
+                second, (place(fcntl, 8, 4), place(memory, 5, 5, 0x30), place(fcntl, 9, 9, code=0)), 0, 7_000_000, 3
+            ),
         ]
     )
-    assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000)
+    assert terrain == Terrain((place(memory, 5, 5, 0x30), place(fcntl, 8, 1)), 7_000_000, lost=3)
 
 
 def test_arrivals_in_all_parts_of_a_run_are_added_and_others_estimated() -> None:
-    def seen(*parts: tuple[int, int, int]) -> int:
+    def seen(*parts: tuple[int, int, int]) -> tuple[int, float]:
         end = End("done", 0, 9, 9, 1000, "0" * 16, "0" * 16, "")
         lessons = [
             Lesson(end, (Place(100, 2, 0x40, 7, -1, times, 1, Spot("/case/x", 0x40), "x"),), since, until)
             for times, since, until in parts
         ]
-        return Terrain.of(lessons).places[0].seen
+        terrain = Terrain.of(lessons)
+        return terrain.places[0].seen, terrain.watched
 
-    assert seen((3, 0, 1000), (5, 0, 1000), (4, 0, 1000)) == 5, "the same part"
-    assert seen((3, 0, 600), (5, 0, 700), (2, 600, 1000)) == 7
-    assert seen((3, 0, 100), (2, 500, 600)) == 25
+    assert seen((3, 0, 1000), (5, 0, 1000), (4, 0, 1000)) == (5, 1.0), "the same part"
+    assert seen((3, 0, 600), (5, 0, 700), (2, 600, 1000)) == (7, 1.0)
+    assert seen((3, 0, 100), (2, 500, 600)) == (25, 0.2)
 
 
 class Quick:
@@ -170,10 +173,17 @@ def test_a_hunt_learns_from_all_parts_of_a_run_and_later_once_more_with_pauses()
 
     asyncio.run(go())
     assert hunt.lived == 5010
-    assert sorted(lab.learnt[:16]) == [(n, False, n // 4 * 300) for n in range(16)]
+    # four lessons, four more, 50 futures, the next four lessons ...
+    assert sorted(lab.learnt[:16]) == [
+        (first + n, False, since) for first, since in ((0, 0), (4, 300), (58, 600), (112, 900)) for n in range(4)
+    ]
     assert sorted(lab.learnt[16:]) == [
-        *((1000 + n, True, n // 4 * 300) for n in range(16)),
-        *((5000 + n, True, n // 4 * 300) for n in range(10)),
+        *(
+            (1000 + first + n, True, since)
+            for first, since in ((0, 0), (4, 300), (58, 600), (112, 900))
+            for n in range(4)
+        ),
+        *((5000 + n, True, n // 4 * 300) for n in range(8)),
     ]
 
 
@@ -185,7 +195,7 @@ def test_a_run_that_is_too_long_to_be_watched_is_seen_here_and_there() -> None:
     lab = Long()
 
     async def go() -> None:
-        async for _ in Hunt(cast(Lab, lab), cast(virtax.Point, None), workers=1).go(seconds=9, most=30):
+        async for _ in Hunt(cast(Lab, lab), cast(virtax.Point, None), workers=1).go(seconds=9, most=300):
             raise AssertionError("nothing fails here")
 
     asyncio.run(go())
@@ -220,7 +230,7 @@ def test_a_hunt_on_another_machine_lives_other_futures() -> None:
             raise AssertionError("nothing fails here")
 
     asyncio.run(go())
-    assert sorted(lived) == [*range(16), *range(516, 520)]
+    assert sorted(lived) == [*range(8), *range(508, 520)]
 
 
 def test_a_clone_that_never_answers_does_not_end_a_hunt() -> None:

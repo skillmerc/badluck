@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Protocol
@@ -83,12 +83,15 @@ class Place:
 
 @dataclass(frozen=True, slots=True)
 class Lesson:
-    """What a run taught that was watched: where tasks met. Every access to memory was seen from `since` to `until`."""
+    """What a run taught that was watched: where tasks met. Every access to memory was seen from `since` to `until`.
+
+    `lost`: so many accesses were not counted, since the kernel had no room for more places."""
 
     end: End
     places: tuple[Place, ...]
     since: int
     until: int
+    lost: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,8 +165,9 @@ class Wire:
         """The same, and see where tasks meet. That takes a while longer, but none of the machine's own time."""
         end = self._end(await self._ask(f"run {future} learn={max(1, since)}", "@bl end "))
         lines = await self._ask("places", "@bl places end")
-        places = tuple(_place(line) for line in lines if line.startswith("@bl place "))
-        return Lesson(end, places, since, int(lines[-1].rpartition("learnt=")[2]) or end.nanos)
+        places = tuple(_places(lines))
+        numbers = dict(word.split("=") for word in lines[-1].split() if "=" in word)
+        return Lesson(end, places, since, int(numbers["learnt"]) or end.nanos, int(numbers["lost"]))
 
     async def run_to(self, future: Future, exits: int) -> Moment:
         """Live a future up to the moment where the kernel is left for the `exits`-th time, and stand still there.
@@ -232,11 +236,18 @@ class Wire:
         return line.decode(errors="replace").rstrip("\r")
 
 
-def _place(line: str) -> Place:
-    task, address, code, call, seen, contested, offset, file, program = line.split(" ", 10)[2:]
-    pid, _, execs = task.partition(".")
-    numbers = (int(pid), int(execs), int(address, 16), int(code, 16), int(call), int(seen), int(contested))
-    return Place(*numbers, Spot(file, int(offset, 16)), program)
+def _places(lines: Sequence[str]) -> Iterator[Place]:
+    """What `@bl at` lines say, with the names from `@bl name` lines. In front of a file's name is how far its code was
+    moved: from the offset in the file to the address."""
+    names = dict(line.split(" ", 3)[2:] for line in lines if line.startswith("@bl name "))
+    for line in lines:
+        if line.startswith("@bl at "):
+            task, where, code, call, seen, contested, file, program = line.split(" ")[2:]
+            pid, _, execs = task.partition(".")
+            moved, _, path = names[file].partition(" ")
+            address = int(where, 16)
+            numbers = (int(pid), int(execs), address, int(code, 16), int(call), int(seen), int(contested))
+            yield Place(*numbers, Spot(path, address - int(moved, 16)), names[program])
 
 
 def _event(line: str) -> Event:
