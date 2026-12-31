@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: What to measure. "loops" is the only part without badluck
+        description: What to measure. "loops" and "falsim" are the parts without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5, falsim-look, falsim-hunt]
         required: true
       cases:
-        description: for the blind test, the cases of blind/cases
+        description: for "blind" and "falsim", the cases of blind/cases. "falsim" knows sqlite-wal-reset as well
         default: '["omni", "pulsar", "gbrain", "ardia", "pydantic"]'
 permissions:
   contents: read
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   kernel:
-    if: inputs.part != 'loops'
+    if: inputs.part != 'loops' && !startsWith(inputs.part, 'falsim')
     uses: ./.github/workflows/kernel.yml
 
   sqlite:
@@ -298,3 +298,66 @@ jobs:
             tee -a "$GITHUB_STEP_SUMMARY"
       - run: badluck replay built/chatto "seed=0 rand=0" --times 100 | tee -a "$GITHUB_STEP_SUMMARY"
       - run: badluck explain built/chatto "seed=0 rand=0"
+
+  # Falsim in the same tests, falsim/README.md. "falsim-look" builds the cases, as "blind-stand" does, and each test lives
+  # once in Falsim's machine with nothing disturbed. "falsim-hunt" is the hour.
+  falsim-look:
+    name: Falsim, a look at ${{ matrix.case }}
+    if: inputs.part == 'falsim-look'
+    runs-on: ${{ matrix.case == 'ardia' && 'ubuntu-24.04' || 'ubuntu-26.04' }}
+    timeout-minutes: 120
+    strategy: *blind
+    env: &case
+      CASE: ${{ matrix.case == 'sqlite-wal-reset' && 'examples/sqlite-wal-reset' || format('built/{0}', matrix.case) }}
+    steps:
+      - *checkout
+      - &room
+        name: Room for the image and for the runs that Falsim keeps
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - &sqlite
+        if: matrix.case == 'sqlite-wal-reset'
+        run: |
+          "$CASE/build" 3.51.2
+      - if: matrix.case != 'sqlite-wal-reset'
+        run: echo "KEY=$(blind/key.sh ${{ matrix.case }})" >> "$GITHUB_ENV"
+      - if: matrix.case != 'sqlite-wal-reset'
+        uses: actions/cache/restore@v4
+        id: before
+        with: { path: built, key: "${{ env.KEY }}" }
+      - if: matrix.case != 'sqlite-wal-reset' && steps.before.outputs.cache-hit != 'true'
+        run: blind/build.sh ${{ matrix.case }} "$CASE"
+      - if: matrix.case != 'sqlite-wal-reset' && steps.before.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: built, key: "${{ env.KEY }}" }
+      - &falsim-sum
+        run: blind/sum.sh "$CASE"
+      - &falsim-get
+        run: falsim/get.sh
+      - &falsim-image
+        run: falsim/image.sh "$CASE"
+      - run: python3 falsim/hour.py look "$CASE"
+      - &left
+        if: always()
+        run: df -h /; du -sh .falsim ~/.local/share/falsim || true
+
+  falsim-hunt:
+    name: Falsim, one hour in ${{ matrix.case }}
+    if: inputs.part == 'falsim-hunt'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    strategy: *blind
+    env: *case
+    steps:
+      - *checkout
+      - *room
+      - *sqlite
+      - if: matrix.case != 'sqlite-wal-reset'
+        run: echo "KEY=$(blind/key.sh ${{ matrix.case }})" >> "$GITHUB_ENV"
+      - if: matrix.case != 'sqlite-wal-reset'
+        uses: actions/cache/restore@v4
+        with: { path: built, key: "${{ env.KEY }}", fail-on-cache-miss: true }
+      - *falsim-sum
+      - *falsim-get
+      - *falsim-image
+      - run: python3 falsim/hour.py hunt "$CASE"
+      - *left
