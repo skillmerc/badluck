@@ -15,6 +15,11 @@ _SHA256 = "0" * 64  # kernel-6 is not out yet: until then give a boot disk, as C
 def boot_disk(given: Path | None, *, url: str = _URL, sha256: str = _SHA256) -> Path:
     if given:
         return given
+    if sha256 == "0" * 64:
+        raise RuntimeError(
+            "no kernel is released for this version yet. Make one with kernel/release.sh and give it with --kernel, "
+            "or take the last release from the branch main"
+        )
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "badluck"
     kept = cache / f"{sha256}.raw"
     if kept.exists():

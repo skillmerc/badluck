@@ -81,6 +81,10 @@ async def _hunt(args: argparse.Namespace) -> int:
                 if not args.all:
                     break
         print(f"{hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed.", flush=True)
+        if hunt.terrain.watched < 0.95:
+            print(f"Only {hunt.terrain.watched:.0%} of a run was watched closely.", flush=True)
+        if hunt.terrain.lost:
+            print(f"{hunt.terrain.lost} accesses to memory were not counted: too many places.", flush=True)
         if hunt.silent:
             print(
                 f"{len(hunt.silent)} more gave no answer for minutes. The first of them:\n  {hunt.silent[0]}",
@@ -117,10 +121,6 @@ async def _news(hunt: Hunt) -> AsyncIterator[None]:
                     f" at {hunt.terrain.addresses} addresses. A run takes {hunt.terrain.nanos / 1e6:.0f} ms",
                     flush=True,
                 )
-                if hunt.terrain.watched < 0.95:
-                    print(f"  only {hunt.terrain.watched:.0%} of a run was watched closely", flush=True)
-                if hunt.terrain.lost:
-                    print(f"  {hunt.terrain.lost} accesses to memory were not counted: too many places", flush=True)
                 told = True
             print(f"  {hunt.lived} futures in {hunt.seconds:.0f} s, {hunt.failed} failed", flush=True)
 

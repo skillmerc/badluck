@@ -1,9 +1,10 @@
 # badluck
 
-> **This is a release candidate, not a release.** Its guest kernel is new, and so is the way in which it chooses where
-> to look. How often it finds what, and how fast, is not measured yet, so this page has no such numbers. A line from an
-> older version means another future here. The last release is on
-> [main](https://github.com/skillmerc/badluck/tree/main).
+> **This is a release candidate, not a release.** Its guest kernel is new and cannot be downloaded yet. Until it can,
+> the commands on this page and "try it" get you the last release, which is on
+> [main](https://github.com/skillmerc/badluck/tree/main). The way in which this version chooses where to look is new as
+> well. How often it finds what, how fast, and whether each failure comes again on every machine, is not measured yet,
+> so this page has no such numbers. A line from an older version means another future here.
 
 Some failures need bad luck: a task loses the processor at one certain instruction, for just long enough. badluck finds
 that moment in a whole Linux machine, and gives it to you as one line of text. The same line gives the same failure, on

@@ -69,6 +69,8 @@ class Future:
 
     @classmethod
     def parse(cls, text: str) -> Future:
+        if not text.split():
+            raise ValueError("an empty line")
         values = {"seed": "0", "rand": "0", "turns": "0", "pauses": ""}
         for word in text.split():
             name, equals, value = word.partition("=")

@@ -24,11 +24,10 @@ def test_a_pause_for_anybody_at_many_arrivals() -> None:
 def test_no_pauses() -> None:
     assert str(Future(3, 4)) == "seed=3 rand=4"
     assert Future.parse("seed=3 rand=4") == Future(3, 4)
-    assert Future.parse("") == Future()
 
 
 @pytest.mark.parametrize(
-    "line", ["seed", "speed=3", "seed=x", "pauses=1.1:zz~0001*1+1", "pauses=1.1:40~0001*1", "pauses=1.1:40*1+5"]
+    "line", ["", "seed", "speed=3", "seed=x", "pauses=1.1:zz~0001*1+1", "pauses=1.1:40~0001*1", "pauses=1.1:40*1+5"]
 )
 def test_nonsense_is_refused(line: str) -> None:
     with pytest.raises(ValueError, match=r".+"):
