@@ -28,7 +28,7 @@ case $1 in
     say "120 must be sold. In a loop, 3 runs of 4,086,494 lost some. Nobody will ever see one of them again."
     run "badluck hunt examples/sqlite-wal-reset"
     say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
-    say "In 30 minutes one machine finds 13 such futures. Each is there again, 100 times of 100."
+    say "With the line that starts with seed it is there again, as often as you like."
     ;;
   postgres)
     say "The last one is in Postgres. Two clerks write invoices. SERIALIZABLE promises that no number comes twice."
