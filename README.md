@@ -55,6 +55,9 @@ with a limit, so a pause that is long enough is all it takes there. A sixth test
 before the hunts and counts neither way. How often badluck finds something, five tests cannot tell. The rules, the
 recipes and the logs are in [blind](blind/README.md).
 
+[Five more failures](known/README.md), of CPython, Rust, OpenSSL, gRPC and Kubernetes, have a line each that brings back
+the message of their issue. That was no blind test: we worked on badluck with these five before our eyes.
+
 ## See one fail
 
 A lock in a shell script. Paste this on a Linux machine that can reach a
