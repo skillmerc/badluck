@@ -3,8 +3,12 @@
 # on 25 October 2026, the program of `registry` had begun about ten seconds before the one with this test. Alone the
 # test did not fail here
 export GOMAXPROCS=4 HOME=/tmp
+# The servers of `registry` listen on localhost by its name, and in Ubuntu's image this file is empty
+echo '127.0.0.1 localhost' > /etc/hosts
 ./registry.test -test.timeout 3m > registry.log 2>&1 &
 sleep 30
+# The test can only fail while this program still runs: its clients dial the ports of servers that are gone
+kill -0 $! || exit 1
 point
 ./filters.test -test.v -test.timeout 3m -test.run '^TestApfWatchHandlePanic$/^post-execute_panic$' > log 2>&1
 code=$?
