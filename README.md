@@ -19,6 +19,18 @@ In a workflow it needs no server and no key:
         with: { case: tests/my-case, minutes: 60 }
 ```
 
+**In a private repository, make room first.** virtax keeps 20 GB of the disk free, and GitHub's machine for private
+repositories had only 13 free on 1 January 2027. This step before badluck's deletes the tools for Android, .NET, Haskell
+and CodeQL. That is only for GitHub's own machine, which lives for this one job. On a runner of your own they would be
+gone for good:
+
+```yaml
+      - run: |
+          # only for GitHub's own machine, never on a runner of yours
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+```
+
 What goes into `tests/my-case` is under [Your own test](#your-own-test). To see badluck work before you write anything,
 fork this repository, open "Actions", say yes to it, choose "try it" and press "Run workflow". GitHub's own machine then
 does what this page says word for word, and hunts for five bugs from nothing. It takes no setting and no money.
@@ -292,13 +304,15 @@ runs the [end to end tests](tests/e2e/test_virtax.py) there.
   found if one of them can be paused there instead. What a processor does with its store buffer is not modelled.
 - It keeps 131,072 places where tasks meet. If a program has more, `hunt` says so, and also when it could not watch all
   of a run.
-- It runs on x86-64 with AVX2, on AMD and Intel. There is no arm64 yet. We only tried it on GitHub's machines for public
-  repositories, with 4 processors and 16 GB, where virtax is nested. Not yet on those for private ones, which have half
-  of that, and not on bare metal.
+- It runs on x86-64 with AVX2, on AMD and Intel. There is no arm64 yet. We tried it on GitHub's machines, where virtax
+  is nested: on those for public repositories, with 4 processors and 16 GB, and on 1 January 2027 on one for private
+  ones, which has half of that and needs the step above that makes room. The longest hunt there took ten minutes. We
+  have not tried it on bare metal.
 - A machine has no network but `localhost`. What the test needs has to be inside.
 - No file of a case can have a name of more than 100 characters. Some Python projects have such files. Leave them out if
   the test does not need them.
-- On GitHub's machine with 16 GB a case can have about 2.6 GB of memory. With more it is refused.
+- On GitHub's machine with 16 GB, cases with 2 GB of memory ran. By our sums the limit is about 2.6 GB. We have not
+  measured it. On the one with 8 GB, a case with 1.9 GB ran.
 - A program that computes for 25 seconds without a system call is reported as "busy for ever".
 - A new boot can leave a few pages more or less of memory free. A program that decides by that number can part there.
 - A program that uses `RDRAND` without asking `CPUID` whether it is there gets real chance.
