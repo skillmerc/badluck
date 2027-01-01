@@ -1,0 +1,30 @@
+# Does what the film shows come back on other machines? Its three lines, each in 100 clones, on six of GitHub's
+# machines. Whether they are AMD or Intel is as it comes.
+name: lines of the film
+on:
+  push:
+    branches: [film-lines]
+permissions:
+  contents: read
+env:
+  VIRTAX_RELEASE: 0.1.29
+  PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
+
+jobs:
+  lines:
+    name: machine ${{ matrix.machine }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo chmod 666 /dev/kvm && ci/virtax-up.sh
+      - run: |
+          python3 -m venv ~/venv && ~/venv/bin/pip install -q .
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
+          examples/sqlite-wal-reset/get
+          examples/postgres-serializable/get
+      - run: ci/video/lines.sh
