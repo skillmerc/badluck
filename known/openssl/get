@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# The test program at the commit on which it failed in the project's CI on 14 October 2026, by gcc 13 as there, and with
+# line numbers. The image and the date are fixed (the date is the one of the commit), so every build gives the same file
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+gcc=docker.io/library/gcc@sha256:1d71f0f3450214bef38fe09e6f610fb6cca90cf97b43f4ce845bfc32a4168818 # 13.3.0
+work=$(mktemp -d)
+trap 'sudo rm -rf "$work"' EXIT
+"$here/../../blind/fetch.sh" openssl/openssl ed57129cd43b77e077c68fd5f7ea951976766f38 "$work"
+docker run --rm -v "$work:/openssl" -w /openssl -e SOURCE_DATE_EPOCH=1791977936 "$gcc" bash -euo pipefail -c '
+  { ./Configure linux-x86_64 no-shared no-module enable-dtls -g -fno-omit-frame-pointer &&
+    make -j"$(nproc)" build_generated && make -j"$(nproc)" test/dtls_multithread_test; } > log 2>&1 ||
+    { tail -n 30 log; exit 1; }'
+cp "$work"/{test/dtls_multithread_test,apps/server.pem,apps/openssl.cnf} "$here/"

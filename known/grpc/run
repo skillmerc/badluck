@@ -1,0 +1,12 @@
+#!/bin/sh
+# The project's CI starts it with -cpu 1,4: once with one processor, once with four. Here with four
+export GRPC_GO_LOG_SEVERITY_LEVEL=info
+# The test asks for localhost by its name, and in Ubuntu's image this file is empty
+echo '127.0.0.1 localhost' > /etc/hosts
+point
+./orca.test -test.v -test.cpu 4 -test.timeout 2m -test.run '^Test$/^ProducerMultipleListeners$' > log 2>&1
+code=$?
+[ $code = 0 ] && exit 0
+cat log
+echo "said: $(grep -m 1 -o 'producer_test.go:[0-9]*: timed out .*' log || tail -n 1 log) (ended with $code)"
+exit 1

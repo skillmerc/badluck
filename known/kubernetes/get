@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# The test programs of two packages, as `go test` builds them, at a commit of release-1.36 of 29 December 2026
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'chmod -R u+w "$work" && rm -rf "$work"' EXIT
+curl -fsSL --retry 5 -o "$work/go.tgz" https://go.dev/dl/go1.26.11.linux-amd64.tar.gz
+echo "9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec  $work/go.tgz" | sha256sum -c -
+tar -xzf "$work/go.tgz" -C "$work"
+"$here/../../blind/fetch.sh" kubernetes/kubernetes 57c8424749a6b56b1833e1b7bf8522813d06b3a6 "$work/kubernetes"
+cd "$work/kubernetes"
+export GOTOOLCHAIN=local CGO_ENABLED=0 GOPATH="$work/path"
+for package in server/filters registry/generic/registry; do
+  "$work/go/bin/go" test -c -trimpath -buildvcs=false -o "$here/${package##*/}.test" "k8s.io/apiserver/pkg/$package"
+done

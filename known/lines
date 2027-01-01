@@ -1,0 +1,5 @@
+cpython: seed=105 rand=105 pauses=any:7ffff79244e9~9c5f*18+16,any:7ffff7ba17ef~de4d*5-6+1
+grpc: seed=1000039 rand=1000039 pauses=any:90cf8a~1f89*2+91
+kubernetes: seed=2000337 rand=2000337 pauses=any:4e3410~ee25*2+2197,any:1a60301~baab*1+7239,any:5d25b0~13f9*5+16548,any:8a677c~f675*1+16548
+openssl: seed=686 rand=686 pauses=any:40f642~dd0b*47-58+26130,any:40f652~2af7*38-66+27872,any:40f667~4905*34-66+27872
+rust: seed=3786 rand=3786 pauses=any:7ffff5e9f82f~0665*1+264

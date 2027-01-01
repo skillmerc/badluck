@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# The test program of the package `orca`, as `go test` builds it, at a commit of 29 December 2026
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'chmod -R u+w "$work" && rm -rf "$work"' EXIT
+curl -fsSL --retry 5 -o "$work/go.tgz" https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
+echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $work/go.tgz" | sha256sum -c -
+tar -xzf "$work/go.tgz" -C "$work"
+"$here/../../blind/fetch.sh" grpc/grpc-go 93cbd02ef0056012c2792dfe6bde56e3a7826c1d "$work/grpc-go"
+cd "$work/grpc-go/orca"
+export GOTOOLCHAIN=local CGO_ENABLED=0 GOPATH="$work/path"
+"$work/go/bin/go" test -c -trimpath -buildvcs=false -o "$here/orca.test" .

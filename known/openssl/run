@@ -1,0 +1,10 @@
+#!/bin/sh
+# As the project's test/recipes/80-test_dtls_multithread.t starts it, but only this one test
+export OPENSSL_CONF="$PWD/openssl.cnf"
+point
+./dtls_multithread_test -test test_dtls_listener_clear_replace_race server.pem server.pem > log 2>&1
+code=$?
+[ $code = 0 ] && exit 0
+cat log
+echo "said: $(grep -m 1 -o "'.*failed @ test/dtls_multithread_test.c:.*" log || tail -n 1 log) (ended with $code)"
+exit 1
