@@ -7,6 +7,7 @@ permissions:
   contents: read
 env:
   VIRTAX_RELEASE: 0.1.29
+  MAKE_ROOM: true  # only if there is too little
   PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
   TOOLS: https://github.com/asciinema
 

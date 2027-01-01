@@ -1,0 +1,6 @@
+#!/bin/sh
+# Ubuntu, whose image has an empty /etc/hosts. In Perl a server and four clients find each other all the same, by the
+# name localhost.
+getent hosts localhost || exit 1
+point
+perl work.pl

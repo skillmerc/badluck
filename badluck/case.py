@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import tarfile
 import tomllib
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ DEFAULT_IMAGE = "docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c5051
 
 _HUB = "docker.io/library/"
 _MIRRORS_OF_HUB = ("mirror.gcr.io/library/", "public.ecr.aws/docker/library/")
+_WRITES_HOSTS = re.compile(rb"^[^#\n]*localhost[^#\n;&|>]*>\s*/etc/hosts(?![\w.~-])", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,11 @@ class Case:
             raise ValueError(f"{settings}: image is a text and memory a number of MiB")
         return cls(directory, image, memory * virtax.MiB)
 
+    def writes_hosts(self) -> bool:
+        """Does `run` make /etc/hosts itself, with localhost in it? The README of v0.2.0 told it to in Ubuntu's images.
+        One that only adds a name with >> does not count: it takes for granted that localhost is there."""
+        return _WRITES_HOSTS.search((self.directory / "run").read_bytes()) is not None
+
     def archive(self) -> bytes:
         """The directory as a tar file, the same for the same files, whoever owns them and however old they are."""
 
@@ -51,7 +58,8 @@ class Case:
             return entry
 
         out = io.BytesIO()
-        with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        # GNU's format, because USTAR has no room for a name of more than 100 characters
+        with tarfile.open(fileobj=out, mode="w", format=tarfile.GNU_FORMAT) as tar:
             for path in sorted(self.directory.iterdir()):
                 tar.add(path, arcname=path.name, filter=plain)
         return out.getvalue()

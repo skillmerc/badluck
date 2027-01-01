@@ -180,6 +180,16 @@ def test_images(name: str) -> None:
             traces.writelines(f"{name} seed={seed} {ends[seed].trace}\n" for seed in sorted(ends))
 
 
+def test_a_name_longer_than_a_hundred_characters(tmp_path: Path) -> None:
+    name = "n" * 150
+    (tmp_path / name).write_text("here\n")
+    (tmp_path / "link").symlink_to(name)
+    (tmp_path / "run").write_text(f"#!/bin/sh\npoint\ncat {name} link\n")
+    (tmp_path / "run").chmod(0o755)
+    end = with_point(tmp_path, lambda lab, point: live(lab, point, Future(1, 2)))
+    assert (end.good, end.text) == (True, "here\nhere")
+
+
 @pytest.mark.parametrize(
     ("name", "why", "status", "says"),
     [

@@ -10,6 +10,7 @@ size=${VIRTAX_POOL_SIZE:-48GiB}
 release=${VIRTAX_RELEASE:-latest}  # or a number, as 0.1.28
 
 [ -e /dev/kvm ] || { echo "no /dev/kvm on this machine" >&2; exit 1; }
+"$(dirname "$0")/room.sh"
 
 # The server's own card and address: the way out, unless told otherwise.
 read -r card address < <(ip -o route get 1.1.1.1 | sed -E 's/.* dev ([^ ]+).* src ([^ ]+).*/\1 \2/')

@@ -66,7 +66,7 @@ jobs:
           path: seen
 
   action:
-    name: as a step of any workflow
+    name: as a step of any workflow, on a full disk
     needs: [code, kernel, tests]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -75,12 +75,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: kernel, path: kernel-built }
       - run: echo "BADLUCK_KERNEL=$PWD/kernel-built/badluck-boot.raw" >> "$GITHUB_ENV"  # not the released one
+      - name: Leave 13 GB of the disk, as on GitHub's machine for a private repository. Is that said?
+        run: |
+          more=$(($(df -B1 --output=avail / | tail -n 1) - 13 * 1024 ** 3))
+          [ "$more" -le 0 ] || fallocate -l "$more" ~/full
+          ! ci/room.sh 2> said && cat said && grep -q 'make-room: true' said
       - id: hunt
         uses: ./
-        with: { case: examples/mkdir-lock }
+        with: { case: examples/mkdir-lock, make-room: true }
         continue-on-error: true
       - run: test "${{ steps.hunt.outcome }}" = failure  # a hunt that finds something fails the job
-      - run: grep '^100 of 100 clones. exit status 1' "$RUNNER_TEMP/badluck-said"  # and it did not fail for another reason
+      # It did not fail for another reason, and the trace is the one that the README shows
+      - run: grep '^100 of 100 clones. exit status 1. 2 went in, trace f9ab8aa849566530$' "$RUNNER_TEMP/badluck-said"
 
   agree:
     name: all machines saw the same

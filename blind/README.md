@@ -137,7 +137,7 @@ difference from the project's CI that we know of.
 
 | Case | Image, memory | What else, and why |
 |---|---|---|
-| [omni](cases/omni) | `python:3.12-slim`, 2048 MiB | vLLM 0.36.0 and PyTorch 2.14.0 are the versions of the project's CI, but its makers' builds for a processor alone. The CI has those for CUDA. A machine of badluck has no graphics card, and the project marks this test as one for the processor. Python packages that the test does not load are left out: all together have 4.1 GB, and there is room for 4. So are 26 files of vLLM, settings for graphics cards, because badluck cannot pack a file whose name has more than 100 characters. `libnuma`, which vLLM needs and the image does not have, is beside it. |
+| [omni](cases/omni) | `python:3.12-slim`, 2048 MiB | vLLM 0.36.0 and PyTorch 2.14.0 are the versions of the project's CI, but its makers' builds for a processor alone. The CI has those for CUDA. A machine of badluck has no graphics card, and the project marks this test as one for the processor. Python packages that the test does not load are left out: all together have 4.1 GB, and there is room for 4. So are 26 files of vLLM, settings for graphics cards, because badluck could not pack a file whose name has more than 100 characters before v0.2.1. `libnuma`, which vLLM needs and the image does not have, is beside it. |
 | [pulsar](cases/pulsar) | `amazoncorretto:25`, 2048 MiB | TestNG itself starts the test, not Gradle, with the listeners and the settings for Java that Gradle would give it, but for those that name a folder of the machine that builds. Java is told that it has 4 processors, by a switch of the project's own build. The machine on which the test failed had 4, badluck's has 1, and Java makes its pools of threads as large as that. |
 | [gbrain](cases/gbrain) | `oven/bun:1.4.4-slim`, 2048 MiB | `bunfig.toml` has one more entry in our copy: the file that calls `point`. The project's CI has the test's database ready in a file. Here the test's own set-up makes it, before `point`. |
 | [ardia](cases/ardia) | `ubuntu:24.04`, 2048 MiB | The project's CI runs its tests in a session of D-Bus, with a keyring that is open. Here is neither. The libraries that the test needs and the image does not have are beside it. |
@@ -156,7 +156,7 @@ blind/alone.sh built/gbrain          # 20 times without badluck
 badluck hunt built/gbrain --minutes 60 --all
 ```
 
-A line belongs to one build of a test. `blind/sum.sh` tells whether yours has the same files as ours: Pulsar
+A line belongs to one build of a test and to one version of badluck: for ours take v0.2.0. `blind/sum.sh` tells whether yours has the same files as ours: Pulsar
 `ff1286306e942554`, gbrain `a1f85dbf6188cea9`, Ardia `cb44cc347f5a369c`. With other files our lines may not fit, and
 you hunt for one of your own. "blind-explain" lets badluck say what it sees in the first failure of each of the three.
 For Pulsar and Ardia it takes the shorter line that the hunt had made of it.

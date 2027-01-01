@@ -1,6 +1,6 @@
 [project]
 name = "badluck"
-version = "0.2.0"
+version = "0.2.1"
 description = "Find the future in which a program fails, and live it again"
 readme = "README.md"
 license = "AGPL-3.0-only"

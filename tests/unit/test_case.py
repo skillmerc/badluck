@@ -36,6 +36,27 @@ def test_settings_that_mean_nothing_are_refused(directory: Path, text: str) -> N
         Case.load(directory)
 
 
+@pytest.mark.parametrize(
+    ("line", "writes"),
+    [
+        ("echo 127.0.0.1 localhost > /etc/hosts", True),
+        ("echo '127.0.0.1 localhost' >/etc/hosts && point", True),
+        ("echo 127.0.0.1 localhost > /etc/hosts; echo 127.0.0.1 db >> /etc/hosts", True),
+        ("echo 127.0.0.1 db >> /etc/hosts", False),
+        ("grep -q localhost /etc/hosts || echo 127.0.0.1 localhost >>/etc/hosts", False),
+        ("sed 's/localhost/& db/' /etc/hosts > /tmp/hosts && cat /tmp/hosts > /etc/hosts", False),
+        ("grep localhost /etc/hosts > /etc/hosts-before", False),
+        ("# echo 127.0.0.1 localhost > /etc/hosts", False),
+        ("cat /etc/hosts > seen", False),
+        ("echo ALL > /etc/hosts.allow", False),
+        ("curl http://localhost", False),
+    ],
+)
+def test_whether_run_writes_the_hosts_itself(directory: Path, line: str, writes: bool) -> None:
+    (directory / "run").write_text(f"#!/bin/sh\n{line}\npoint\n")
+    assert Case.load(directory).writes_hosts() is writes
+
+
 def test_no_program_run(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no program 'run'"):
         Case.load(tmp_path)
@@ -48,6 +69,18 @@ def test_the_same_files_make_the_same_archive(directory: Path) -> None:
     assert case.archive() == before
     with tarfile.open(fileobj=io.BytesIO(before)) as tar:
         assert [(entry.name, entry.mode, entry.uid) for entry in tar] == [("run", 0o755, 0)]
+
+
+def test_names_and_links_longer_than_a_hundred_characters(directory: Path) -> None:
+    deep = Path("d" * 90, "e" * 90, "f" * 90, "g" * 150)
+    (directory / deep).parent.mkdir(parents=True)
+    (directory / deep).write_text("here")
+    (directory / "link").symlink_to(deep)
+    with tarfile.open(fileobj=io.BytesIO(Case.load(directory).archive())) as tar:
+        content = tar.extractfile(str(deep))
+        assert content is not None
+        assert content.read() == b"here"
+        assert tar.getmember("link").linkname == str(deep)
 
 
 def test_an_image_with_a_digest_is_the_same_in_every_registry() -> None:

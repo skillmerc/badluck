@@ -4,7 +4,7 @@
 #   runs-on: ubuntu-26.04
 #   steps:
 #     - uses: actions/checkout@v5
-#     - uses: skillmerc/badluck@v0.2.0
+#     - uses: skillmerc/badluck@v0.2.1
 #       with: { case: tests/my-case }
 name: "badluck: make a flaky test fail every time"
 description: Flaky test? badluck hunts for the moment in which it fails and gives you one line that brings it back every time
@@ -18,6 +18,11 @@ inputs:
   minutes:
     description: the longest that the hunt may take. It ends at the first failure
     default: "60"
+  make-room:
+    description: >-
+      true in a private repository: GitHub's machine has too little free disk there. This deletes its tools for Android,
+      .NET, Haskell and CodeQL, for this job only. On a runner of your own it deletes nothing
+    default: "false"
 runs:
   using: composite
   steps:
@@ -26,6 +31,7 @@ runs:
       run: sudo chmod 666 /dev/kvm && "$GITHUB_ACTION_PATH/ci/virtax-up.sh"
       env:
         VIRTAX_RELEASE: 0.1.29
+        MAKE_ROOM: ${{ inputs.make-room }}
     - name: Install badluck
       shell: bash
       run: python3 -m venv ~/badluck && ~/badluck/bin/pip install -q -c "$GITHUB_ACTION_PATH/ci/tested-with.txt" "$GITHUB_ACTION_PATH"

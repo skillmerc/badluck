@@ -13,6 +13,7 @@ env:
   VIRTAX_RELEASE: 0.1.29
   PIP_CONSTRAINT: ${{ github.workspace }}/ci/tested-with.txt
   MINUTES: ${{ inputs.minutes }}
+  MAKE_ROOM: true  # only if there is too little, as in a private copy of this repository
 
 jobs:
   readme:

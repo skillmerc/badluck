@@ -15,20 +15,21 @@ In a workflow it needs no server and no key:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
-      - uses: skillmerc/badluck@v0.2.0
+      - uses: skillmerc/badluck@v0.2.1
         with: { case: tests/my-case, minutes: 60 }
 ```
 
-**In a private repository, make room first.** virtax keeps 20 GB of the disk free, and GitHub's machine for private
-repositories had only 13 free on 1 January 2027. This step before badluck's deletes the tools for Android, .NET, Haskell
-and CodeQL. That is only for GitHub's own machine, which lives for this one job. On a runner of your own they would be
-gone for good:
+**In a private repository add `make-room: true`.** virtax keeps 20 GB of the disk free, and GitHub's machine for private
+repositories had only 13 free on 1 January 2027. With this line badluck deletes the tools for Android, .NET, Haskell and
+CodeQL there, for this one job. That takes a minute or two. On a runner of your own it deletes nothing. With less than
+23 GB free it stops before it installs anything, and says so.
 
 ```yaml
-      - run: |
-          # only for GitHub's own machine, never on a runner of yours
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet \
-            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: skillmerc/badluck@v0.2.1
+        with:
+          case: tests/my-case
+          minutes: 60
+          make-room: true
 ```
 
 What goes into `tests/my-case` is under [Your own test](#your-own-test). To see badluck work before you write anything,
@@ -111,10 +112,6 @@ echo "$visitors went in"
 A file `badluck.toml` names an image, such as `image = "postgres:18-alpine"`, and the MiB of `memory`. The machine then
 has the files of that image, and any program in it can be tested as it is. This one is Ubuntu 26.04. In
 [blind/cases](blind/cases) are cases for pytest, Bun, TestNG, Go and Rust.
-
-**If your test looks up `localhost`** and the image is Ubuntu's or built on it, such as Temurin's for Java, make this
-the first command of `run`: `echo 127.0.0.1 localhost > /etc/hosts`. In these images the file is empty, so the name
-leads nowhere.
 
 The workflow at the top of this page hunts in it. If the job fails, badluck has found something, or something broke. The
 summary page of the run says which, and there is the line.
@@ -288,7 +285,8 @@ runs the [end to end tests](tests/e2e/test_virtax.py) there.
 
 - 40 clones with the same line are the same to the last bit of their memory. The hash is over all of it.
 - 40 machines boot, always some at a time, and live the same future. They have to agree on every step, and on every file
-  in `/proc` but five. Those count what Linux does for itself: interrupts, softirqs, timers, disk requests and turns.
+  in `/proc` but six. Those count what Linux does for itself: interrupts, softirqs, timers, disk requests, turns and
+  the load.
 - Postgres 18, Redis 8, Node 24, Python 3.14, Java 25 and Caddy, as their makers publish them, boot, set themselves up
   and live two futures on each of six machines. A job then compares the traces. CI does not choose the processors, so it
   is AMD and Intel as it comes. Postgres does its `initdb`, a start and a first filling before the point. Then `pgbench`
@@ -298,7 +296,11 @@ runs the [end to end tests](tests/e2e/test_virtax.py) there.
   itself is killed. Each is a test.
 - 300 machines boot one after the other and live the same future, each time the same, for three of the examples on two
   machines each. This and how often a bug is found comes from [another workflow](.github/workflows/measure.yml), started
-  by hand. This is [its run](https://github.com/skillmerc/badluck/actions/runs/52902538000) for this version.
+  by hand. This is [its run](https://github.com/skillmerc/badluck/actions/runs/52902538000) with v0.2.0.
+- On 1 January 2027 the lines of three examples, the lock, SQLite and Postgres, ran
+  [on six of GitHub's machines](https://github.com/skillmerc/badluck/actions/runs/53094391899) with v0.2.0: Intel Xeon
+  6975P-C and 6973P-C, AMD EPYC 9V45 and 9V74, and 7763 twice. On each of them each line failed in 100 of 100 clones,
+  with the same trace everywhere.
 
 ## What it cannot do
 
@@ -313,11 +315,9 @@ runs the [end to end tests](tests/e2e/test_virtax.py) there.
   of a run.
 - It runs on x86-64 with AVX2, on AMD and Intel. There is no arm64 yet. We tried it on GitHub's machines, where virtax
   is nested: on those for public repositories, with 4 processors and 16 GB, and on 1 January 2027 on one for private
-  ones, which has half of that and needs the step above that makes room. The longest hunt there took 33 minutes
-  and ended with SQLite's failure, future 9,057 as in the table. We have not tried it on bare metal.
+  ones, which has half of that and needs `make-room: true`. The longest hunt there took 33 minutes and ended with
+  SQLite's failure, future 9,057 as in the table. We have not tried it on bare metal.
 - A machine has no network but `localhost`. What the test needs has to be inside.
-- No file of a case can have a name of more than 100 characters. Some Python projects have such files. Leave them out if
-  the test does not need them.
 - On GitHub's machine with 16 GB, cases with 2 GB of memory ran. By our sums the limit is about 2.6 GB. We have not
   measured it. On the one with 8 GB, a case with 1.9 GB ran.
 - A program that computes for 25 seconds without a system call is reported as "busy for ever".

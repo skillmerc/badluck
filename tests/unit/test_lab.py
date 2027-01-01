@@ -2,13 +2,14 @@
 """Where a lab gets its images from, when not every registry answers. Without a virtax."""
 
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from badluck import lab
-from badluck.case import DEFAULT_IMAGE, sources
+from badluck.case import DEFAULT_IMAGE, Case, sources
 
 GOOGLE, AMAZON, DOCKER = sources(DEFAULT_IMAGE)
 READY = SimpleNamespace(ready=True, failed=None, waiting=None)
@@ -58,3 +59,11 @@ def test_an_image_that_nobody_gives() -> None:
         Registries(MISSING, SILENT, MISSING).fetch()
     assert f"{GOOGLE}: no such image" in str(error.value)
     assert f"{AMAZON}: too many requests" in str(error.value)
+
+
+def test_an_empty_hosts_file_stays_out_unless_the_case_writes_it(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.write_text("#!/bin/sh\npoint\ncurl http://localhost\n")
+    assert "! '(' -path ./etc/hosts -size 0 ')' |" in lab._fill_files(Case(tmp_path))
+    run.write_text("#!/bin/sh\necho 127.0.0.1 localhost > /etc/hosts\npoint\n")
+    assert "hosts" not in lab._fill_files(Case(tmp_path))

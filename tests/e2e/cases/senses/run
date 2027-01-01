@@ -1,9 +1,9 @@
 #!/bin/sh
-# All that a program can ask to tell one machine or one moment from another. Of a long text only the end is kept, so the
-# last line is a sum of all of it.
+# All that a program can ask to tell one machine or one moment from another, but for the load: ../proc/run says why. Of
+# a long text only the end is kept, so the last line is a sum of all of it.
 point
 {
-  cat /proc/cpuinfo /proc/uptime /proc/loadavg /proc/stat /proc/self/stat /proc/1/stat /proc/1/status
+  cat /proc/cpuinfo /proc/uptime /proc/stat /proc/self/stat /proc/1/stat /proc/1/status
   ls -lA --full-time /dev
   ls -lid --full-time /proc/self /tmp /case/run
   echo $$ && sh -c 'echo $$'

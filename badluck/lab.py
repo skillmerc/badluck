@@ -43,11 +43,13 @@ tar -x -C /system/case
 cd /system
 touch -d @0 . case
 {
-  find . -xdev ! -path ./lost+found | sort | cpio -o -H newc --renumber-inodes --ignore-devno
+  find . -xdev ! -path ./lost+found WITHOUT |
+    sort | cpio -o -H newc --renumber-inodes --ignore-devno
   head -c 1048576 /dev/zero
 } > /dev/vdc
 sync
 """
+_EMPTY_HOSTS = "! '(' -path ./etc/hosts -size 0 ')'"
 
 Disks = Mapping[str, virtax.DiskId]
 """The disks of a machine by the names that it has them by."""
@@ -111,7 +113,7 @@ class Lab:
         try:
             await client.machine.until(helper, "running")
             await self._run(helper, _FILL_BOOT, await asyncio.to_thread(gzip.compress, content, 1))
-            await self._run(helper, _FILL_FILES, case.archive())
+            await self._run(helper, _fill_files(case), case.archive())
         finally:
             await self._drop(helper, keep=(boot.id, files.id))
         return {"boot": boot.id, "files": files.id}
@@ -266,6 +268,14 @@ class Lab:
     def _name(self, what: str) -> str:
         self._made += 1
         return f"badluck-{what}-{self._made}"
+
+
+def _fill_files(case: Case) -> str:
+    """The script that makes the archive. Ubuntu's images have an empty /etc/hosts. It stays out, and then guest/init.c
+    writes one in which localhost has its name. (To delete it here would change the date of /etc, to another one each
+    time.) If the case writes the file itself, all stays as it is: a file more or less moves the clock, and then a line
+    that was found before could mean another future."""
+    return _FILL_FILES.replace("WITHOUT", "" if case.writes_hosts() else _EMPTY_HOSTS)
 
 
 def _size_of_disk(image: bytes) -> int:

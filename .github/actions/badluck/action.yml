@@ -20,4 +20,4 @@ runs:
       run: |
         echo "BADLUCK_KERNEL=$PWD/kernel-built/badluck-boot.raw" >> "$GITHUB_ENV"
         sudo chmod 666 /dev/kvm
-        ci/virtax-up.sh
+        MAKE_ROOM=true ci/virtax-up.sh  # now and then GitHub gives a public repository a machine with a small disk too

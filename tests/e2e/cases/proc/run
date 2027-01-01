@@ -1,12 +1,13 @@
 #!/bin/sh
 # What Linux tells in /proc, as a short sum of each file. Some are about its own work, such as how often it was
-# interrupted. That is not the same in every boot, so they are left out. Others are too large, or cannot be read.
+# interrupted. That is not the same in every boot, so they are left out. The load is one of them: in one of 240 boots it
+# was another one, on 1 January 2027. Others are too large, or cannot be read.
 point
 cd /proc || exit
 {
   find . self/ self/net/ 1/ -maxdepth 1 -type f
   find fs sys/fs sys/kernel sys/vm sysvipc tty -type f
-} | sort | grep -vE '/(diskstats|interrupts|sched|softirqs|timer_list)$' |
+} | sort | grep -vE '/(diskstats|interrupts|loadavg|sched|softirqs|timer_list)$' |
   grep -vE '/(clear_refs|kcore|kmsg|kpage.*|mem|pagemap|sysrq-trigger)$' |
   while read -r file; do
     sum=$(sha256sum < "$file" 2> /dev/null)
