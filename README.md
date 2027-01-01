@@ -109,6 +109,10 @@ A file `badluck.toml` names an image, such as `image = "postgres:18-alpine"`, an
 has the files of that image, and any program in it can be tested as it is. This one is Ubuntu 26.04. In
 [blind/cases](blind/cases) are cases for pytest, Bun, TestNG, Go and Rust.
 
+**If your test looks up `localhost`** and the image is Ubuntu's or built on it, such as Temurin's for Java, make this
+the first command of `run`: `echo 127.0.0.1 localhost > /etc/hosts`. In these images the file is empty, so the name
+leads nowhere.
+
 The workflow at the top of this page hunts in it. If the job fails, badluck has found something, or something broke. The
 summary page of the run says which, and there is the line.
 
@@ -306,8 +310,8 @@ runs the [end to end tests](tests/e2e/test_virtax.py) there.
   of a run.
 - It runs on x86-64 with AVX2, on AMD and Intel. There is no arm64 yet. We tried it on GitHub's machines, where virtax
   is nested: on those for public repositories, with 4 processors and 16 GB, and on 1 January 2027 on one for private
-  ones, which has half of that and needs the step above that makes room. The longest hunt there took ten minutes. We
-  have not tried it on bare metal.
+  ones, which has half of that and needs the step above that makes room. The longest hunt there took 33 minutes
+  and ended with SQLite's failure, future 9,057 as in the table. We have not tried it on bare metal.
 - A machine has no network but `localhost`. What the test needs has to be inside.
 - No file of a case can have a name of more than 100 characters. Some Python projects have such files. Leave them out if
   the test does not need them.
