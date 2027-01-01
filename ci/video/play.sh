@@ -27,8 +27,8 @@ case $1 in
     say "Now a rare one. A shop keeps its books in SQLite. One program sells, one copies the log into the database."
     run "tail -n 8 examples/sqlite-wal-reset/run"
     say "120 must be sold. In a loop, 3 runs of 4,086,494 lost some. Nobody will ever see one of them again."
-    run "badluck hunt examples/sqlite-wal-reset"
-    say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug for 16 years."
+    run "badluck hunt examples/sqlite-wal-reset --minutes 30"
+    say "One pause at one instruction, and sales that were committed are gone. SQLite had this bug from 2010 to 2026."
     say "With the line that starts with seed it is there again, as often as you like."
     ;;
   postgres)
@@ -36,7 +36,7 @@ case $1 in
     run "sed -n '26,37p' examples/postgres-serializable/run"
     run "badluck hunt examples/postgres-serializable"
     say "One clerk found the book empty, and is about to note that he looked. In that moment the other one writes."
-    say "This was in Postgres from 2011 on. The fix, in August 2026, is right behind the line you see: look again."
-    say "All that is needed is the line that starts with seed. It fails like this on any server, AMD or Intel."
+    say "This was in Postgres from 2011 on. The fix, in August 2026, is just below nbtsearch.c:2712: look again."
+    say "All that is needed is the line that starts with seed. It fails like this on AMD and on Intel."
     ;;
 esac

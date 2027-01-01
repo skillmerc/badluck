@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 LONGEST_WAIT = 0.35
 NEXT_LINE = 0.07
-COUNTER = 0.2  # each step of it
+COUNTER = 0.1  # each step of it
 PROGRESS = re.compile(r"^  \d+ futures in \d+ s, \d+ failed\r?\n")
 READ = (  # how many seconds to look at a line
     (re.compile(r"\x1b\[1;33m# "), 3.6),
@@ -23,13 +23,16 @@ READ = (  # how many seconds to look at a line
 
 def retimed(events: list[tuple[float, str, str]]) -> Iterator[tuple[float, str, str]]:
     now = before = 0.0
+    counting = False
     for time, kind, data in events:
         wait, before = min(time - before, LONGEST_WAIT), time
         for line in re.findall(r"[^\n]*\n|[^\n]+", data) if kind == "o" else ():
             progress = PROGRESS.match(line)
             now += COUNTER if progress else wait
             # progress is shown in one place, as a counter
-            yield round(now, 3), kind, line.rstrip("\r\n") + "\r" if progress else line
+            shown = line.rstrip("\r\n") + "\r" if progress else line
+            yield round(now, 3), kind, ("\x1b[K" if counting else "") + shown  # the last count goes, it may be longer
+            counting = bool(progress)
             now += sum(seconds for pattern, seconds in READ if pattern.search(line))
             wait = NEXT_LINE
 

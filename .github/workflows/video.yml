@@ -1,5 +1,5 @@
-# Record the video: real commands on a real virtax, in a terminal, with the waiting taken out afterwards. It ends up at
-# https://skillmerc.com/badluck/
+# Record the video: real commands on a real virtax, in a terminal, with the waiting taken out afterwards. The film is the
+# artifact called video.
 name: video
 on:
   workflow_dispatch:
@@ -51,22 +51,5 @@ jobs:
       - run: |
           mkdir page && cp ci/video/index.html page
           ci/video/make.sh casts page/badluck.mp4 | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-pages-artifact@v4
-        with: { path: page }
       - uses: actions/upload-artifact@v4
         with: { name: video, path: page }
-
-  publish:
-    if: github.ref_name == 'main'
-    needs: make
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
