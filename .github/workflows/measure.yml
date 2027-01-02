@@ -1,5 +1,5 @@
 # The numbers in the README come from runs of this. It is started by hand, one part at a time. Never more than four
-# machines work at once, and none for longer than two hours.
+# machines work at once, and none for longer than three hours.
 name: measure
 run-name: measure, ${{ inputs.part }}
 on:
@@ -8,7 +8,7 @@ on:
       part:
         description: What to measure. "loops" and "falsim" are the parts without badluck
         type: choice
-        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5, falsim-look, falsim-hunt]
+        options: [sqlite, examples, boots, timings, loops, blind-stand, blind-hunt, blind-replay, blind-explain, blind-row-5, falsim-look, falsim-hunt, pulsar-serial]
         required: true
       cases:
         description: for "blind" and "falsim", the cases of blind/cases. "falsim" knows sqlite-wal-reset as well
@@ -360,4 +360,86 @@ jobs:
       - *falsim-get
       - *falsim-image
       - run: python3 falsim/hour.py hunt "$CASE"
+      - *left
+
+  # One more hour for Apache Pulsar, in both tools and with another garbage collector of Java: falsim/README.md, "A later
+  # hour". The folder is called pulsar again, so that every script of the first hours does what it did there.
+  later-build:
+    name: later, Pulsar with the serial collector, without either tool
+    if: inputs.part == 'pulsar-serial'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - *checkout
+      - run: blind/build.sh pulsar built/pulsar
+      - run: blind/sum.sh built/pulsar
+      - run: falsim/later.sh built/pulsar later/pulsar
+      - &later-sum
+        run: blind/sum.sh later/pulsar
+      - run: blind/alone.sh later/pulsar
+      - uses: actions/cache/save@v4
+        with: { path: later, key: "later-${{ github.run_id }}" }
+
+  later-badluck:
+    name: later, badluck, one hour in Pulsar with the serial collector
+    if: inputs.part == 'pulsar-serial'
+    needs: [kernel, later-build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    env: { VIRTAX_RELEASE: 0.1.29 }  # the one that the hunts of the blind test ran on
+    outputs: { found: "${{ steps.found.outputs.found }}" }
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - &later
+        uses: actions/cache/restore@v4
+        with: { path: later, key: "later-${{ github.run_id }}", fail-on-cache-miss: true }
+      - *later-sum
+      - run: blind/inside.sh later/pulsar
+      - run: blind/hunt.sh later/pulsar blind/cases/pulsar/message
+      - name: The lines with the message of the issue, for the next job
+        id: found
+        if: ${{ !cancelled() }}
+        run: |
+          { echo 'found<<END'; cat /tmp/tmp.*/again || true; echo END; } | tee -a "$GITHUB_OUTPUT"
+
+  # The second half of "found", on a new machine: the hunt's own job has no room for it, see blind/README.md
+  later-again:
+    name: later, badluck, what it found in 100 clones
+    if: ${{ !cancelled() && inputs.part == 'pulsar-serial' && needs.later-badluck.outputs.found != '' }}
+    needs: [kernel, later-build, later-badluck]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env: { VIRTAX_RELEASE: 0.1.29 }
+    steps:
+      - *checkout
+      - *badluck
+      - run: pip install -q virtax==0.1.29
+      - *frozen
+      - *later
+      - *later-sum
+      - env: { FOUND: "${{ needs.later-badluck.outputs.found }}" }
+        run: |
+          printf '%s\n' "$FOUND" > blind/lines/pulsar
+          bad=0
+          for n in $(seq "$(grep -c . blind/lines/pulsar)"); do blind/replay.sh later/pulsar "$n" || bad=1; done
+          exit $bad
+
+  later-falsim:
+    name: later, Falsim, one hour in Pulsar with the serial collector
+    if: inputs.part == 'pulsar-serial'
+    needs: later-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - *checkout
+      - *room
+      - *later
+      - *later-sum
+      - *falsim-get
+      - run: falsim/image.sh later/pulsar
+      - run: python3 falsim/hour.py look later/pulsar
+      - run: python3 falsim/hour.py hunt later/pulsar
       - *left

@@ -6,9 +6,10 @@ that decides a failure. It does much more than that, see its README. So which of
 test? Here both get the same tests, the same kind of machine, and one hour for each test.
 
 badluck's hours are over. For the tests of other projects they are in [the blind test](../blind/README.md), for our own
-example in [this run](https://github.com/skillmerc/badluck/actions/runs/52896004989). **Falsim's hours have not begun.**
-This page and the scripts beside it were public before the first of them, and the result will stand here, whatever it
-is.
+example in [this run](https://github.com/skillmerc/badluck/actions/runs/52896004989). **Falsim's hours began on
+2 January 2027**, in [this run](https://github.com/skillmerc/badluck/actions/runs/53271139109). This page and the
+scripts beside it were public before the first of them, and the result will stand here, whatever it is. Since then one
+part has been added: both tools get [a later hour](#a-later-hour-for-apache-pulsar) in one of the tests.
 
 badluck is ours, so read this with care. We use Falsim the way its documentation says. If you know a better one, please
 [open an issue](https://github.com/skillmerc/badluck/issues), and this page will say so.
@@ -86,15 +87,58 @@ badluck is ours, so read this with care. We use Falsim the way its documentation
 - **How badluck's numbers were made.** On 31 December 2026, by commit `dd919ea`. Its hunt in SQLite's example had two
   machines for half an hour each, not one for an hour.
 
+## A later hour, for Apache Pulsar
+
+Written down on 2 January 2027, after the first hours had begun and before this one. It changes nothing in them.
+
+Pulsar's test had not ended in Falsim's machine when we stopped it. Without a tool it took 1.4 to 2.5 seconds, 20 times
+[before the blind test](https://github.com/skillmerc/badluck/actions/runs/52935450299). In Falsim's machine, with
+nothing disturbed, it was still running after 15 minutes, so we stopped
+[the look](https://github.com/skillmerc/badluck/actions/runs/53269002005). By the rules above that means no hour.
+
+But our case has a part in it. It tells Java that there are 4 processors, and with 4 processors and 2 GB Java takes G1 as
+its garbage collector. We tried what that does, for two minutes at most, in jobs that are not public:
+
+| What Java is told | The collector it takes | In Falsim's machine |
+|---|---|---|
+| 4 processors, by our case | G1 | still running after two minutes |
+| 4 processors, by Falsim's `--cores 4` and not by our case | G1 | still running after two minutes |
+| 1 processor | the serial one | passed |
+| 4 processors, and to take the serial collector | the serial one | passed |
+
+What holds it up with G1 we do not know. When the two minutes were over, the same thread of G1 was trying to get a lock
+in both runs. Falsim said that the machine was still making exits, and [its documentation][hung] calls such a run slow,
+not stuck. So the test may end there after a longer time. We did not wait longer than 15 minutes. A thread that waits
+without yielding [keeps the one processor][limits]. That could have a part in it, but Falsim has another message for a
+machine that is stuck in this way, and we did not get that one. `--preempt` is made for such a thread, but it needs an
+exact counter of the processor, and the machines of GitHub on which we looked have none.
+
+So both tools get one more hour in Pulsar's test, with one more setting for Java:
+
+- It is `-XX:+UseSerialGC`, one more line in the `jvm.args` of the built case. [later.sh](later.sh) adds it and prints
+  the difference. Java is still told 4 processors.
+- badluck needs a new hour as well, because this is no longer the test of the blind test. It is the same badluck as
+  there, with the same kernel and the same virtax. If it finds the failure, the 100 clones come in a job of their own,
+  as there.
+- Before its hour the test has to pass without a tool, at least 19 of 20 times, and then with each tool while nobody is
+  paused. Where it does not, there is no hour.
+- Everything else is as in the rules above and in those of [the blind test](../blind/README.md): one hour for each tool,
+  once, and "found" means the same.
+- We chose this collector because Falsim gets through the test with it. We have not hunted in this test yet, with either
+  tool. In the tries above Falsim also ran 8 schedules of it, as in every look, and all passed. We do not know whether
+  the failure of the issue can come at all without G1.
+- The result will stand below in a row of its own, whatever it is. The row of Pulsar's test as it was will say that
+  Falsim had no hour in it, and why.
+
 ## What the hours gave
 
-Nothing yet. The first hour starts on 1 January 2027 at the earliest.
+Nothing yet. The first hours began on 2 January 2027 at 08:17 UTC. The later one waits until they are over.
 
 ## Run it yourself
 
 [`measure`](../.github/workflows/measure.yml) does it on GitHub's machines, first its part "falsim-look", then
-"falsim-hunt". On a Linux machine with KVM and Docker that you can throw away, because the recipes install what they
-need, and with `falsim` on the path:
+"falsim-hunt". The later hour is its part "pulsar-serial", for both tools. On a Linux machine with KVM and Docker that
+you can throw away, because the recipes install what they need, and with `falsim` on the path:
 
 ```sh
 blind/build.sh gbrain built/gbrain   # Ardia has to be built on Ubuntu 24.04
@@ -102,9 +146,13 @@ falsim/image.sh built/gbrain
 python3 falsim/hour.py hunt built/gbrain
 ```
 
+For the later hour `falsim/later.sh built/pulsar later/pulsar` comes after the build, and `later/pulsar` is the case.
+
 [tutorial]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/tutorial-container.md#find-a-failing-interleaving
 [from a step]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/tutorial-advanced.md#count-the-schedules-that-fail-from-a-step
 [longer]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/design.md#longer-stalls
 [preempt]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/pmu.md#preempting-a-computing-thread
 [points]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/tutorial-points.md
+[hung]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/tutorial-advanced.md#find-where-a-run-hung
+[limits]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/design.md#limits
 [seeds]: https://github.com/semistrict/falsim/blob/v0.4.0/docs/tutorial-advanced.md#try-other-seeds-from-a-step
